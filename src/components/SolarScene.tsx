@@ -1,10 +1,14 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls, Stars } from '@react-three/drei';
 import * as THREE from 'three';
 import { bodies } from '../data/bodies';
 import { useStore } from '../store';
 import AsteroidBelt from './AsteroidBelt';
+import { BodyGeometry, BodyMaterial } from './PlanetSurface';
+import PlanetExtras from './PlanetExtras';
+import Effects from './Effects';
+import { SunEffects, SunSurfaceMaterial } from './sun/Sun';
 
 // Live meshes keyed by body id, used to read world positions each frame.
 const registry: Record<string, THREE.Object3D | null> = {};
@@ -14,46 +18,7 @@ const TRANSITION_SECONDS = 1.8;
 
 // Global multipliers for orbital speed. Lower = slower revolution.
 const PLANET_SPEED_SCALE = 0.3;
-const MOON_SPEED_SCALE = 1;
-
-// The Sun's own light source: a shadow-casting point light plus a soft glow.
-function SunLight({ radius, color }: { radius: number; color: string }) {
-  return (
-    <>
-      <pointLight
-        intensity={150}
-        decay={1.4}
-        castShadow
-        shadow-mapSize-width={2048}
-        shadow-mapSize-height={2048}
-        shadow-camera-near={0.5}
-        shadow-camera-far={150}
-        shadow-bias={-0.0005}
-        shadow-normalBias={0.05}
-      />
-      <mesh raycast={() => null}>
-        <sphereGeometry args={[radius * 1.15, 48, 48]} />
-        <meshBasicMaterial
-          color={color}
-          transparent
-          opacity={0.25}
-          blending={THREE.AdditiveBlending}
-          depthWrite={false}
-        />
-      </mesh>
-      <mesh raycast={() => null}>
-        <sphereGeometry args={[radius * 1.5, 48, 48]} />
-        <meshBasicMaterial
-          color={color}
-          transparent
-          opacity={0.08}
-          blending={THREE.AdditiveBlending}
-          depthWrite={false}
-        />
-      </mesh>
-    </>
-  );
-}
+const MOON_SPEED_SCALE = 0.25;
 
 function BodyNode({ id }: { id: string }) {
   const body = bodies.find((b) => b.id === id)!;
@@ -96,28 +61,13 @@ function BodyNode({ id }: { id: string }) {
               onPointerOver={() => { document.body.style.cursor = 'pointer'; }}
               onPointerOut={() => { document.body.style.cursor = 'auto'; }}
             >
-              <sphereGeometry args={[body.radius, 48, 48]} />
-              {body.emissive ? (
-                <meshBasicMaterial color={body.color} />
-              ) : (
-                <meshStandardMaterial color={body.color} roughness={0.9} metalness={0} />
-              )}
+              <BodyGeometry body={body} />
+              {body.emissive ? <SunSurfaceMaterial /> : <BodyMaterial body={body} />}
             </mesh>
-            {body.rings && (
-              <mesh rotation-x={Math.PI / 2} castShadow receiveShadow>
-                <ringGeometry args={[body.radius * 1.3, body.radius * 2.2, 128]} />
-                <meshStandardMaterial
-                  color="#d9c59a"
-                  roughness={1}
-                  transparent
-                  opacity={0.7}
-                  side={THREE.DoubleSide}
-                />
-              </mesh>
-            )}
+            {!body.emissive && <PlanetExtras body={body} />}
           </group>
 
-          {body.emissive && <SunLight radius={body.radius} color={body.color} />}
+          {body.emissive && <SunEffects radius={body.radius} />}
 
           {children.map((c) => (
             <BodyNode key={c.id} id={c.id} />
@@ -187,18 +137,39 @@ function CameraRig() {
   return null;
 }
 
-export default function SolarScene() {
+function SceneContents() {
+  // The god-ray pass needs a mesh at the Sun's position. The Sun never moves, so it sits at the origin.
+  const [sunEmitter, setSunEmitter] = useState<THREE.Mesh | null>(null);
+  const sunRadius = bodies.find((b) => b.id === 'sun')!.radius;
+
   return (
-    <Canvas shadows="soft" camera={{ position: [0, 40, 60], fov: 45, near: 0.1, far: 2000 }}>
+    <>
       <color attach="background" args={['#02030a']} />
       <Stars radius={300} depth={60} count={5000} factor={4} saturation={0} fade />
       <ambientLight intensity={0.08} />
 
-      {/* The Sun carries its own light; see SunLight above. */}
       <BodyNode id="sun" />
+      <mesh ref={setSunEmitter} raycast={() => null}>
+        <sphereGeometry args={[sunRadius * 0.92, 32, 32]} />
+        <meshBasicMaterial color="#ffd9a0" transparent depthWrite={false} />
+      </mesh>
+
       <AsteroidBelt innerRadius={21} outerRadius={23.2} speed={0.4 * PLANET_SPEED_SCALE} />
       <CameraRig />
       <OrbitControls makeDefault enablePan={false} minDistance={1.5} maxDistance={160} />
+      <Effects sun={sunEmitter} />
+    </>
+  );
+}
+
+export default function SolarScene() {
+  return (
+    <Canvas
+      shadows="soft"
+      dpr={[1, 1.75]}
+      camera={{ position: [0, 40, 60], fov: 45, near: 0.1, far: 800 }}
+    >
+      <SceneContents />
     </Canvas>
   );
 }
