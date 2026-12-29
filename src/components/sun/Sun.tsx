@@ -1,8 +1,9 @@
 import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
-  CORONA_FRAG, CORONA_VERT, EJECTA_FRAG, EJECTA_VERT,
+  BURST_COUNT, CORONA_FRAG, CORONA_VERT, EJECTA_FRAG, EJECTA_VERT,
   FLARE_FRAG, FLARE_VERT, SURFACE_FRAG, SURFACE_VERT,
 } from './shaders';
 
@@ -28,9 +29,12 @@ const smoothstep = (a: number, b: number, x: number) => {
   return t * t * (3 - 2 * t);
 };
 
-// Procedural plasma surface: granulation, sunspots, limb darkening, all in one shader.
+// Shared by the loops (writers) and the surface shader (reader), so eruptions line up.
+const bursts = Array.from({ length: BURST_COUNT }, () => new THREE.Vector4(0, 1, 0, 0));
+
+// Turbulent plasma surface with flashes where loops erupt.
 export function SunSurfaceMaterial() {
-  const uniforms = useMemo(() => ({ uTime: { value: 0 } }), []);
+  const uniforms = useMemo(() => ({ uTime: { value: 0 }, uBursts: { value: bursts } }), []);
   useFrame(({ clock }) => { uniforms.uTime.value = clock.elapsedTime; });
   return (
     <shaderMaterial
@@ -42,12 +46,24 @@ export function SunSurfaceMaterial() {
   );
 }
 
-function Corona({ radius }: { radius: number }) {
-  const uniforms = useMemo(() => ({ uTime: { value: 0 } }), []);
+function Corona({ radius, scale, inner, outer, power, strength }: {
+  radius: number; scale: number; inner: string; outer: string; power: number; strength: number;
+}) {
+  const uniforms = useMemo(
+    () => ({
+      uTime: { value: 0 },
+      uRatio: { value: scale },
+      uInner: { value: new THREE.Color(inner) },
+      uOuter: { value: new THREE.Color(outer) },
+      uPower: { value: power },
+      uStrength: { value: strength },
+    }),
+    [scale, inner, outer, power, strength]
+  );
   useFrame(({ clock }) => { uniforms.uTime.value = clock.elapsedTime; });
   return (
     <mesh raycast={() => null}>
-      <sphereGeometry args={[radius * 1.45, 64, 64]} />
+      <sphereGeometry args={[radius * scale, 96, 96]} />
       <shaderMaterial
         uniforms={uniforms}
         vertexShader={CORONA_VERT}
@@ -62,23 +78,51 @@ function Corona({ radius }: { radius: number }) {
   );
 }
 
-// ---- Prominence loops ----
-const FLARE_COUNT = 9;
+// Surface mesh and loops must turn at the same rate for eruptions to stay aligned.
+export const SUN_SPIN = 0.02;
 
-function buildArc(R: number, rand: () => number) {
-  const a = randomUnit(rand);
-  const axis = new THREE.Vector3().crossVectors(a, randomUnit(rand)).normalize();
-  const span = 0.18 + rand() * 0.35;                       // angle between the two feet
-  const height = R * (0.18 + rand() * 0.5) * (span / 0.5 + 0.4);
-  const points: THREE.Vector3[] = [];
-  const steps = 24;
-  for (let i = 0; i <= steps; i++) {
-    const t = i / steps;
-    const dir = a.clone().applyAxisAngle(axis, (t - 0.5) * span);
-    points.push(dir.multiplyScalar(R * 0.985 + height * Math.sin(Math.PI * t)));
+// ---- Prominence loops ----
+const FLARE_COUNT = BURST_COUNT;
+const MIN_SEPARATION = 0.9; // radians between loop centres, so eruptions are never bunched
+
+// A random spot on the Sun that keeps its distance from the other active loops.
+function pickCentre(rand: () => number, others: THREE.Vector3[]) {
+  let best = randomUnit(rand);
+  let bestGap = -1;
+  for (let attempt = 0; attempt < 30; attempt++) {
+    const c = randomUnit(rand);
+    const gap = others.reduce((min, o) => Math.min(min, c.angleTo(o)), Math.PI);
+    if (gap > MIN_SEPARATION) return c;
+    if (gap > bestGap) { best = c; bestGap = gap; }
   }
-  const curve = new THREE.CatmullRomCurve3(points);
-  return new THREE.TubeGeometry(curve, 48, R * (0.018 + rand() * 0.014), 8, false);
+  return best;
+}
+
+// A bundle of delicate, nested strands arching between two points on the surface.
+function buildLoop(R: number, centre: THREE.Vector3, rand: () => number) {
+  const axis = new THREE.Vector3().crossVectors(centre, randomUnit(rand)).normalize();
+  const side = new THREE.Vector3().crossVectors(axis, centre).normalize();
+  const span = 0.22 + rand() * 0.33;
+  const height = R * (0.3 + rand() * 0.5);
+  const strands = [0, 1, 2, 3].map((k) => {
+    const points: THREE.Vector3[] = [];
+    const lean = (rand() - 0.5) * 0.09;
+    const tall = height * (1 - k * 0.14 + (rand() - 0.5) * 0.08);
+    for (let i = 0; i <= 24; i++) {
+      const t = i / 24;
+      const lift = Math.sin(Math.PI * t);
+      const dir = centre.clone()
+        .applyAxisAngle(axis, (t - 0.5) * span * (1 - k * 0.08))
+        .addScaledVector(side, lean * lift)
+        .normalize();
+      points.push(dir.multiplyScalar(R * 0.985 + tall * lift));
+    }
+    const curve = new THREE.CatmullRomCurve3(points);
+    return new THREE.TubeGeometry(curve, 48, R * (0.006 + rand() * 0.007), 6, false);
+  });
+  const merged = mergeGeometries(strands);
+  strands.forEach((g) => g.dispose());
+  return merged;
 }
 
 function SolarFlares({ radius }: { radius: number }) {
@@ -105,6 +149,7 @@ function SolarFlares({ radius }: { radius: number }) {
     [radius]
   );
   const meshes = useRef<(THREE.Mesh | null)[]>([]);
+  const centres = useRef(Array.from({ length: FLARE_COUNT }, () => new THREE.Vector3(0, 1, 0)));
   // Staggered start times so loops are at different stages from the first frame
   const lives = useRef(
     Array.from({ length: FLARE_COUNT }, (_, i) => ({ start: -i * 1.1, duration: 7 + (i % 3) * 2 }))
@@ -123,13 +168,19 @@ function SolarFlares({ radius }: { radius: number }) {
           p = 0;
         }
         if (m.userData.built) m.geometry.dispose();
-        m.geometry = buildArc(radius, rand);
+        const others = centres.current.filter((_, j) => j !== i);
+        centres.current[i] = pickCentre(rand, others);
+        m.geometry = buildLoop(radius, centres.current[i], rand);
         m.userData.built = true;
       }
       const u = materials[i].uniforms;
       u.uTime.value = t;
       u.uRise.value = p < 0.4 ? 1 - Math.pow(1 - p / 0.4, 3) : 1 - 0.6 * smoothstep(0.7, 1, p);
       u.uFade.value = Math.min(1, p / 0.12) * Math.min(1, (1 - p) / 0.3);
+      const c = centres.current[i];
+      // Sharp flash as the loop erupts, then a weaker glow while it lasts
+      const flash = Math.min(1, p / 0.05) * (0.25 + 0.75 * Math.exp(-p * 7)) * u.uFade.value ** 0.3 * (1 - smoothstep(0.75, 1, p));
+      bursts[i].set(c.x, c.y, c.z, Math.max(flash, 0));
     });
   });
 
@@ -151,7 +202,7 @@ function SolarFlares({ radius }: { radius: number }) {
 
 // ---- Ejected plasma blobs, animated entirely on the GPU ----
 function Ejecta({ radius }: { radius: number }) {
-  const count = 700;
+  const count = 220;
   const geometry = useMemo(() => {
     const rand = mulberry32(5);
     const regions = Array.from({ length: 7 }, () => randomUnit(rand));
@@ -160,7 +211,7 @@ function Ejecta({ radius }: { radius: number }) {
     for (let i = 0; i < count; i++) {
       const d = regions[i % regions.length].clone().add(randomUnit(rand).multiplyScalar(0.35)).normalize();
       pos.set([d.x, d.y, d.z], i * 3);
-      r4.set([rand(), rand(), 0.25 + rand() * 0.9, (0.04 + rand() * 0.12) * radius], i * 4);
+      r4.set([rand(), rand(), 0.25 + rand() * 0.9, (0.012 + rand() * 0.03) * radius], i * 4);
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -194,26 +245,21 @@ function Ejecta({ radius }: { radius: number }) {
   );
 }
 
-// Everything that surrounds the Sun's surface mesh: light source, corona, flares, ejecta.
+// Everything that surrounds the Sun's surface mesh: light source, corona, loops, ejecta.
 export function SunEffects({ radius }: { radius: number }) {
   const spin = useRef<THREE.Group>(null);
   useFrame((_, dt) => {
-    if (spin.current) spin.current.rotation.y += 0.02 * dt;
+    if (spin.current) spin.current.rotation.y += SUN_SPIN * dt;
   });
   return (
     <>
       <pointLight
-        intensity={150}
-        decay={1.4}
-        castShadow
-        shadow-mapSize-width={2048}
-        shadow-mapSize-height={2048}
-        shadow-camera-near={0.5}
-        shadow-camera-far={150}
-        shadow-bias={-0.0005}
-        shadow-normalBias={0.05}
+        intensity={8}
+        decay={0.3}
       />
-      <Corona radius={radius} />
+      {/* Tight golden-white halo, then a darker red glow behind it */}
+      <Corona radius={radius} scale={1.2} inner="#fff1b8" outer="#ffa51f" power={1.6} strength={1.5} />
+      <Corona radius={radius} scale={1.5} inner="#b3260a" outer="#3a0300" power={1.4} strength={0.55} />
       <group ref={spin}>
         <SolarFlares radius={radius} />
         <Ejecta radius={radius} />

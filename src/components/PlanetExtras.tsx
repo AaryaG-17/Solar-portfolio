@@ -1,10 +1,12 @@
-import { Suspense, useMemo, useRef } from 'react';
-import { useFrame } from '@react-three/fiber';
-import { useTexture } from '@react-three/drei';
+import { useMemo, useRef } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { Body } from '../data/bodies';
 import { visuals } from '../data/textures';
 import { ATMO_FRAG, ATMO_VERT } from './sun/shaders';
+import { bake } from './procedural/bake';
+import { PLANET_FRAGMENTS } from './procedural/planetShaders';
+import Rings from './Rings';
 
 function Atmosphere({ radius, color, scale, intensity, power = 2.5 }: {
   radius: number; color: string; scale: number; intensity: number; power?: number;
@@ -33,10 +35,11 @@ function Atmosphere({ radius, color, scale, intensity, power = 2.5 }: {
   );
 }
 
-function Clouds({ radius, alphaMap, opacity, speed }: {
-  radius: number; alphaMap: string; opacity: number; speed: number;
+function Clouds({ id, radius, width, opacity, speed }: {
+  id: string; radius: number; width: number; opacity: number; speed: number;
 }) {
-  const map = useTexture(alphaMap);
+  const gl = useThree((s) => s.gl);
+  const map = useMemo(() => bake(gl, id, PLANET_FRAGMENTS[id], 2, width), [gl, id, width]);
   const ref = useRef<THREE.Mesh>(null);
   useFrame((_, dt) => {
     if (ref.current) ref.current.rotation.y += speed * dt;
@@ -56,49 +59,15 @@ function Clouds({ radius, alphaMap, opacity, speed }: {
   );
 }
 
-// Saturn's ring strip maps radius to texture U, so build UVs from distance to the centre.
-function Ring({ radius, map, inner, outer }: { radius: number; map: string; inner: number; outer: number }) {
-  const texture = useTexture(map);
-  const geometry = useMemo(() => {
-    const g = new THREE.RingGeometry(radius * inner, radius * outer, 192, 1);
-    const pos = g.attributes.position;
-    const uv = g.attributes.uv;
-    const v = new THREE.Vector3();
-    for (let i = 0; i < pos.count; i++) {
-      v.fromBufferAttribute(pos, i);
-      uv.setXY(i, (v.length() - radius * inner) / (radius * (outer - inner)), 0.5);
-    }
-    return g;
-  }, [radius, inner, outer]);
-  return (
-    <mesh rotation-x={Math.PI / 2} geometry={geometry} castShadow receiveShadow raycast={() => null}>
-      <meshStandardMaterial
-        map={texture}
-        side={THREE.DoubleSide}
-        transparent
-        alphaTest={0.05}
-        roughness={1}
-        metalness={0}
-      />
-    </mesh>
-  );
-}
-
 export default function PlanetExtras({ body }: { body: Body }) {
   const v = visuals[body.id];
   if (!v) return null;
   return (
     <>
-      {v.clouds && (
-        <Suspense fallback={null}>
-          <Clouds radius={body.radius} {...v.clouds} />
-        </Suspense>
+      {v.planet?.clouds && (
+        <Clouds id={body.id} radius={body.radius} width={v.planet.width} {...v.planet.clouds} />
       )}
-      {v.ring && (
-        <Suspense fallback={null}>
-          <Ring radius={body.radius} {...v.ring} />
-        </Suspense>
-      )}
+      {v.ring && <Rings radius={body.radius} {...v.ring} />}
       {v.atmosphere && <Atmosphere radius={body.radius} {...v.atmosphere} />}
     </>
   );

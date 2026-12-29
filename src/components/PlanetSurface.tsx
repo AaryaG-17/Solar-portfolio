@@ -1,8 +1,13 @@
 import { Suspense, useLayoutEffect, useMemo } from 'react';
 import { useTexture } from '@react-three/drei';
+import { useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { Body } from '../data/bodies';
-import { visuals, type SurfaceSpec } from '../data/textures';
+import { visuals, type BodyVisuals, type SurfaceSpec } from '../data/textures';
+import { bake } from './procedural/bake';
+import { PLANET_FRAGMENTS } from './procedural/planetShaders';
+import { addRingShadow } from './Rings';
+import { useEclipseShadows } from './shadows';
 
 function mulberry32(seed: number) {
   return () => {
@@ -109,13 +114,12 @@ export function BodyGeometry({ body }: { body: Body }) {
   return <sphereGeometry args={[body.radius, 64, 64]} />;
 }
 
-function TexturedMaterial({ spec }: { spec: SurfaceSpec }) {
+function TexturedMaterial({ body, spec }: { body: Body; spec: SurfaceSpec }) {
+  const onBeforeCompile = useEclipseShadows(body);
   const urls = useMemo(() => {
     const out: Record<string, string> = {};
     if (spec.map) out.map = spec.map;
-    if (spec.normalMap) out.normalMap = spec.normalMap;
     if (spec.bumpMap) out.bumpMap = spec.bumpMap;
-    if (spec.roughnessMap) out.roughnessMap = spec.roughnessMap;
     return out;
   }, [spec]);
   const textures = useTexture(urls) as Record<string, THREE.Texture>;
@@ -124,20 +128,48 @@ function TexturedMaterial({ spec }: { spec: SurfaceSpec }) {
     Object.values(textures).forEach((t) => { t.anisotropy = 8; });
   }, [textures]);
 
-  const ns = spec.normalScale ?? 1;
   return (
     <meshStandardMaterial
       {...textures}
       color={spec.tint ?? '#ffffff'}
       roughness={spec.roughness ?? 0.95}
       metalness={0}
-      bumpScale={spec.bumpScale ?? 0.05}
-      normalScale={new THREE.Vector2(ns, ns)}
+      bumpScale={spec.bumpScale ?? 1}
+      onBeforeCompile={onBeforeCompile}
+      customProgramCacheKey={() => 'eclipse'}
     />
   );
 }
 
-function ProceduralMaterial({ seed, craters }: { seed: number; craters: number }) {
+// Planet maps are generated on the GPU the first time the planet is mounted.
+function PlanetMaterial({ body, spec }: { body: Body; spec: NonNullable<BodyVisuals['planet']> }) {
+  const id = body.id;
+  const onBeforeCompile = useEclipseShadows(body, id === 'saturn' ? addRingShadow : undefined);
+  const gl = useThree((s) => s.gl);
+  const { map, data } = useMemo(() => {
+    const needsData = spec.bumpScale !== undefined || spec.roughnessFromData;
+    return {
+      map: bake(gl, id, PLANET_FRAGMENTS[id], 0, spec.width),
+      data: needsData ? bake(gl, id, PLANET_FRAGMENTS[id], 1, spec.width) : null,
+    };
+  }, [gl, id, spec]);
+
+  return (
+    <meshStandardMaterial
+      map={map}
+      bumpMap={spec.bumpScale !== undefined ? data : null}
+      bumpScale={spec.bumpScale ?? 1}
+      roughnessMap={spec.roughnessFromData ? data : null}
+      roughness={spec.roughnessFromData ? 1 : 0.95}
+      metalness={0}
+      onBeforeCompile={onBeforeCompile}
+      customProgramCacheKey={() => (id === 'saturn' ? 'eclipse-rings' : 'eclipse')}
+    />
+  );
+}
+
+function ProceduralMaterial({ body, seed, craters }: { body: Body; seed: number; craters: number }) {
+  const onBeforeCompile = useEclipseShadows(body);
   const { map, bump } = useMemo(() => {
     const canvas = paintRegolith(seed, craters);
     const map = new THREE.CanvasTexture(canvas);
@@ -145,17 +177,28 @@ function ProceduralMaterial({ seed, craters }: { seed: number; craters: number }
     const bump = new THREE.CanvasTexture(canvas);
     return { map, bump };
   }, [seed, craters]);
-  return <meshStandardMaterial map={map} bumpMap={bump} bumpScale={0.6} roughness={1} metalness={0} />;
+  return (
+    <meshStandardMaterial
+      map={map}
+      bumpMap={bump}
+      bumpScale={0.6}
+      roughness={1}
+      metalness={0}
+      onBeforeCompile={onBeforeCompile}
+      customProgramCacheKey={() => 'eclipse'}
+    />
+  );
 }
 
 export function BodyMaterial({ body }: { body: Body }) {
   const v = visuals[body.id];
   const fallback = <meshStandardMaterial color={body.color} roughness={0.9} metalness={0} />;
-  if (v?.procedural) return <ProceduralMaterial seed={v.procedural.seed} craters={v.procedural.craters} />;
+  if (v?.planet) return <PlanetMaterial body={body} spec={v.planet} />;
+  if (v?.procedural) return <ProceduralMaterial body={body} seed={v.procedural.seed} craters={v.procedural.craters} />;
   if (v?.surface) {
     return (
       <Suspense fallback={fallback}>
-        <TexturedMaterial spec={v.surface} />
+        <TexturedMaterial body={body} spec={v.surface} />
       </Suspense>
     );
   }

@@ -43,6 +43,7 @@ export default function SideMenu() {
           <span className="menu-section">{sun.section}</span>
         </button>
         {renderTree('sun', 0)}
+        <p className="menu-hint">Drag to rotate · Right-drag or two fingers to pan · Scroll to zoom</p>
       </nav>
     </>
   );

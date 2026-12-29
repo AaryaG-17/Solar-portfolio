@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { OrbitControls, Stars } from '@react-three/drei';
+import { OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
 import { bodies } from '../data/bodies';
 import { useStore } from '../store';
@@ -8,12 +8,15 @@ import AsteroidBelt from './AsteroidBelt';
 import { BodyGeometry, BodyMaterial } from './PlanetSurface';
 import PlanetExtras from './PlanetExtras';
 import Effects from './Effects';
-import { SunEffects, SunSurfaceMaterial } from './sun/Sun';
+import { SunEffects, SunSurfaceMaterial, SUN_SPIN } from './sun/Sun';
+import Space from './Space';
+import { visuals } from '../data/textures';
+import { registry } from './registry';
 
-// Live meshes keyed by body id, used to read world positions each frame.
-const registry: Record<string, THREE.Object3D | null> = {};
-
-const OVERVIEW_POSITION = new THREE.Vector3(0, 40, 60);
+// Looking slightly left of the Sun places it just right of centre.
+const OVERVIEW_TARGET = new THREE.Vector3(-9, 0, 0);
+const OVERVIEW_OFFSET = new THREE.Vector3(0, 40, 60);
+const PAN_LIMIT = 70; // how far the overview can be panned from the Sun
 const TRANSITION_SECONDS = 1.8;
 
 // Global multipliers for orbital speed. Lower = slower revolution.
@@ -32,7 +35,7 @@ function BodyNode({ id }: { id: string }) {
 
   useFrame((_, dt) => {
     if (pivot.current) pivot.current.rotation.y += body.orbitSpeed * speedScale * dt;
-    if (spin.current) spin.current.rotation.y += 0.15 * dt;
+    if (spin.current) spin.current.rotation.y += (body.emissive ? SUN_SPIN : 0.15) * dt;
   });
 
   useEffect(() => {
@@ -45,19 +48,20 @@ function BodyNode({ id }: { id: string }) {
       {/* Orbit path, drawn around the parent's centre */}
       {r > 0 && (
         <mesh rotation-x={-Math.PI / 2}>
-          <ringGeometry args={[r - 0.03, r + 0.03, 160]} />
+          <ringGeometry args={[r - 0.018, r + 0.018, 192]} />
           <meshBasicMaterial color="#ffffff" transparent opacity={0.12} side={THREE.DoubleSide} />
         </mesh>
       )}
 
       <group ref={pivot}>
         <group position-x={r}>
-          <group rotation-z={body.tilt ?? 0}>
+          <group rotation-z={visuals[id]?.tilt ?? body.tilt ?? 0}>
             <mesh
               ref={spin}
-              castShadow={!body.emissive}
-              receiveShadow={!body.emissive}
-              onClick={(e) => { e.stopPropagation(); focus(id); }}
+              onClick={(e) => {
+                e.stopPropagation();
+                if (e.delta < 6) focus(id); // ignore the click that ends a drag
+              }}
               onPointerOver={() => { document.body.style.cursor = 'pointer'; }}
               onPointerOut={() => { document.body.style.cursor = 'auto'; }}
             >
@@ -78,8 +82,8 @@ function BodyNode({ id }: { id: string }) {
   );
 }
 
-// Moves the camera to the selected body, then keeps it locked on that body
-// while the user orbits around it. Overview is the same mechanism with no body.
+// Moves the camera to the selected body and follows it. In the overview the camera
+// eases to the home view once, then is free to rotate, pan and zoom.
 function CameraRig() {
   const controls = useThree((s) => s.controls) as any;
   const camera = useThree((s) => s.camera);
@@ -89,14 +93,15 @@ function CameraRig() {
   const delta = useMemo(() => new THREE.Vector3(), []);
   const moving = useRef(true);
   const elapsed = useRef(0);
-  const lastId = useRef<string | null | undefined>(undefined);
+  const lastRequest = useRef(-1);
+  const lastAzimuth = useRef(0);
 
   useFrame((_, dt) => {
     if (!controls) return;
-    const { focusedId, setSettled } = useStore.getState();
+    const { focusedId, request, setSettled } = useStore.getState();
 
-    if (lastId.current !== focusedId) {
-      lastId.current = focusedId;
+    if (lastRequest.current !== request) {
+      lastRequest.current = request;
       moving.current = true;
       elapsed.current = 0;
     }
@@ -106,11 +111,26 @@ function CameraRig() {
 
     const body = focusedId ? bodies.find((b) => b.id === focusedId) : null;
     if (mesh) mesh.getWorldPosition(look);
-    else look.set(0, 0, 0);
+    else look.copy(OVERVIEW_TARGET);
 
-    if (body) offset.set(0.35, 0.45, 1).normalize().multiplyScalar(body.focusDistance);
-    else offset.copy(OVERVIEW_POSITION);
+    if (!body) {
+      offset.copy(OVERVIEW_OFFSET);
+    } else {
+      if (body.id === 'sun') {
+        offset.set(0.35, 0.45, 1);
+      } else {
+        // View from the sunward side so the focused body shows mostly daylight.
+        const len = Math.hypot(look.x, look.z) || 1;
+        const sx = -look.x / len;
+        const sz = -look.z / len;
+        offset.set(sx * 0.75 - sz * 0.62, 0.38, sz * 0.75 + sx * 0.62);
+      }
+      offset.normalize().multiplyScalar(body.focusDistance);
+    }
     desired.copy(look).add(offset);
+
+    controls.enablePan = !focusedId;
+    controls.zoomToCursor = !focusedId;
 
     if (moving.current) {
       // Ease toward the body's current position; it keeps orbiting while we travel.
@@ -125,12 +145,24 @@ function CameraRig() {
         controls.enabled = true;
         setSettled(true);
       }
-    } else {
+    } else if (focusedId) {
       // Locked: carry the camera along with the body so the user's orbit angle is kept.
       delta.copy(look).sub(controls.target);
       controls.target.add(delta);
       camera.position.add(delta);
+      // Turn with the orbit too, so the side lit by the Sun stays in view.
+      const turn = Math.atan2(look.z, look.x) - lastAzimuth.current;
+      if (focusedId !== 'sun') {
+        delta.copy(camera.position).sub(controls.target).applyAxisAngle(camera.up, -turn);
+        camera.position.copy(controls.target).add(delta);
+      }
+    } else if (controls.target.length() > PAN_LIMIT) {
+      // Free overview: only stop the view from wandering off into empty space.
+      delta.copy(controls.target).setLength(PAN_LIMIT).sub(controls.target);
+      controls.target.add(delta);
+      camera.position.add(delta);
     }
+    lastAzimuth.current = Math.atan2(look.z, look.x);
     controls.update();
   });
 
@@ -145,7 +177,7 @@ function SceneContents() {
   return (
     <>
       <color attach="background" args={['#02030a']} />
-      <Stars radius={300} depth={60} count={5000} factor={4} saturation={0} fade />
+      <Space />
       <ambientLight intensity={0.08} />
 
       <BodyNode id="sun" />
@@ -156,7 +188,7 @@ function SceneContents() {
 
       <AsteroidBelt innerRadius={21} outerRadius={23.2} speed={0.4 * PLANET_SPEED_SCALE} />
       <CameraRig />
-      <OrbitControls makeDefault enablePan={false} minDistance={1.5} maxDistance={160} />
+      <OrbitControls makeDefault minDistance={1.5} maxDistance={220} />
       <Effects sun={sunEmitter} />
     </>
   );
@@ -165,9 +197,8 @@ function SceneContents() {
 export default function SolarScene() {
   return (
     <Canvas
-      shadows="soft"
       dpr={[1, 1.75]}
-      camera={{ position: [0, 40, 60], fov: 45, near: 0.1, far: 800 }}
+      camera={{ position: [-9, 40, 60], fov: 45, near: 0.1, far: 2000 }}
     >
       <SceneContents />
     </Canvas>

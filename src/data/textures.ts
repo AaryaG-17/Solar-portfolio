@@ -6,64 +6,67 @@ const tex = (file: string) => `${base}textures/${file}`;
 
 export interface SurfaceSpec {
   map?: string;
-  normalMap?: string;
   bumpMap?: string;
-  roughnessMap?: string;
   bumpScale?: number;
-  normalScale?: number;
   roughness?: number;
   tint?: string; // multiplies the map; used to colour greyscale maps (Titan)
 }
 
 export interface BodyVisuals {
-  surface?: SurfaceSpec;
-  clouds?: { alphaMap: string; opacity: number; speed: number };
-  atmosphere?: { color: string; scale: number; intensity: number; power?: number };
-  ring?: { map: string; inner: number; outer: number };
+  // Planets are generated on the GPU (see components/procedural/planetShaders.ts)
+  planet?: {
+    width: number;            // baked texture width; height is half
+    bumpScale?: number;
+    roughnessFromData?: boolean;
+    clouds?: { opacity: number; speed: number };
+  };
+  surface?: SurfaceSpec;      // image maps, used by the moons
   procedural?: { seed: number; axes: [number, number, number]; craters: number };
+  atmosphere?: { color: string; scale: number; intensity: number; power?: number };
+  ring?: { style: 'saturn' | 'uranus'; inner: number; outer: number };
+  tilt?: number;              // overrides the tilt in bodies.ts
 }
 
 export const visuals: Record<string, BodyVisuals> = {
-  mercury: {
-    surface: { map: tex('mercury.jpg'), bumpMap: tex('mercury_bump.jpg'), bumpScale: 0.05 },
-  },
+  mercury: { planet: { width: 2048, bumpScale: 4 } },
   venus: {
-    surface: { map: tex('venus.jpg'), roughness: 1 },
-    atmosphere: { color: '#f3d9a0', scale: 1.07, intensity: 1.6 },
+    planet: { width: 1024 },
+    atmosphere: { color: '#f3d9a0', scale: 1.08, intensity: 2.0 },
   },
   earth: {
-    surface: {
-      map: tex('earth_day.jpg'),
-      normalMap: tex('earth_normal.jpg'),
-      roughnessMap: tex('earth_roughness.jpg'),
-      roughness: 1,
-      normalScale: 0.8,
-    },
-    clouds: { alphaMap: tex('earth_clouds.jpg'), opacity: 0.85, speed: 0.03 },
+    planet: { width: 2048, bumpScale: 1.2, roughnessFromData: true, clouds: { opacity: 0.9, speed: 0.03 } },
     atmosphere: { color: '#5aa7ff', scale: 1.12, intensity: 2.6 },
   },
-  moon: {
-    surface: { map: tex('moon.jpg'), bumpMap: tex('moon_bump.jpg'), bumpScale: 0.05, roughness: 1 },
-  },
   mars: {
-    surface: { map: tex('mars.jpg'), bumpMap: tex('mars_bump.jpg'), bumpScale: 0.05, roughness: 1 },
+    planet: { width: 2048, bumpScale: 3 },
     atmosphere: { color: '#d9a27a', scale: 1.05, intensity: 0.9 },
   },
-  // No public maps exist for these, so they get generated regolith and a potato shape.
+  jupiter: { planet: { width: 2048 } },
+  saturn: {
+    planet: { width: 1024 },
+    ring: { style: 'saturn', inner: 1.24, outer: 2.3 },
+    // Negative tilt puts the Sun under the ring plane, so the ring shadow falls on the upper half
+    tilt: -0.2,
+  },
+  uranus: {
+    planet: { width: 1024 },
+    ring: { style: 'uranus', inner: 1.45, outer: 2.05 },
+    atmosphere: { color: '#b8f0f0', scale: 1.08, intensity: 1.6 },
+  },
+  neptune: {
+    planet: { width: 1024, clouds: { opacity: 0.85, speed: 0.12 } },
+    atmosphere: { color: '#3d6dff', scale: 1.08, intensity: 1.8 },
+  },
+
+  moon: { surface: { map: tex('moon.jpg'), bumpMap: tex('moon_bump.jpg'), bumpScale: 1, roughness: 1 } },
+  // No public maps exist for these two, so they get generated regolith and a potato shape.
   phobos: { procedural: { seed: 7, axes: [1.2, 1.0, 0.85], craters: 90 } },
   deimos: { procedural: { seed: 21, axes: [1.15, 1.0, 0.9], craters: 60 } },
-  jupiter: { surface: { map: tex('jupiter.jpg'), roughness: 1 } },
   io: { surface: { map: tex('io.jpg'), roughness: 1 } },
   europa: { surface: { map: tex('europa.jpg'), roughness: 0.9 } },
-  saturn: {
-    surface: { map: tex('saturn.jpg'), roughness: 1 },
-    ring: { map: tex('saturn_ring.png'), inner: 1.24, outer: 2.3 },
-  },
   titan: {
     // The map is a greyscale surface view; Titan looks orange from space because of its haze.
     surface: { map: tex('titan.jpg'), tint: '#f0a848', roughness: 1 },
     atmosphere: { color: '#e8a040', scale: 1.22, intensity: 2.2, power: 2.0 },
   },
-  uranus: { surface: { map: tex('uranus.jpg'), roughness: 1 } },
-  neptune: { surface: { map: tex('neptune.jpg'), roughness: 1 } },
 };

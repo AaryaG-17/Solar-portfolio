@@ -75,41 +75,54 @@ void main() {
 }
 `;
 
+export const BURST_COUNT = 8;
+
 export const SURFACE_FRAG = /* glsl */ `
 uniform float uTime;
+uniform vec4 uBursts[${BURST_COUNT}]; // xyz = direction on the Sun, w = intensity
 varying vec3 vObjPos;
 varying vec3 vNormalV;
 varying vec3 vViewPos;
 ${NOISE_GLSL}
+float soft(vec3 p) {
+  return 0.62 * snoise(p) + 0.28 * snoise(p * 2.03) + 0.12 * snoise(p * 4.1);
+}
 void main() {
   vec3 n = normalize(vObjPos);
-  float t = uTime * 0.05;
+  float t = uTime * 0.06;
 
-  // Domain-warped convection: large cells carried by slow plasma flow
-  float warp = fbm(n * 2.2 + vec3(0.0, t, 0.0));
-  float cells = snoise(n * 9.0 + warp * 1.6 + vec3(0.0, t * 2.0, 0.0));
-  float fine = snoise(n * 24.0 + vec3(t * 3.0, 0.0, warp));
-  float gran = 0.5 + 0.5 * (0.65 * cells + 0.35 * fine);
+  // Smooth (low-octave) domain warping gives broad swirls instead of grain
+  vec3 q = vec3(soft(n * 1.8 + vec3(0.0, t, 0.0)), soft(n * 1.8 + vec3(5.2, -t, 1.3)), soft(n * 1.8 + vec3(t, 2.8, 4.1)));
+  vec3 r = vec3(soft(n * 2.6 + q * 1.6 + t * 0.7), soft(n * 2.6 + q * 1.6 + 9.1), soft(n * 2.6 + q * 1.6 - t * 0.5));
+  float swirl = soft(n * 3.4 + r * 2.1);
+  float cells = 1.0 - abs(snoise(n * 7.5 + r * 2.0 + vec3(0.0, t * 3.0, 0.0)));
+  float fine = snoise(n * 19.0 + r * 1.5 + vec3(t * 4.0, 0.0, 0.0));
 
-  float broad = fbm(n * 2.5 + vec3(t * 0.5));
-  float spots = smoothstep(0.55, 0.78, snoise(n * 3.0 + vec3(t, 0.0, 0.0)));
+  float heat = clamp(0.40 + 0.95 * swirl + 0.55 * (cells * cells - 0.45) + 0.08 * fine, 0.0, 1.0);
 
-  float heat = clamp(0.55 + 0.35 * gran + 0.25 * broad - 0.5 * spots, 0.0, 1.0);
+  vec3 c0 = vec3(0.30, 0.025, 0.00);   // deep red
+  vec3 c1 = vec3(0.82, 0.16, 0.005);   // dark orange
+  vec3 c2 = vec3(1.00, 0.46, 0.025);   // orange
+  vec3 c3 = vec3(1.00, 0.80, 0.14);    // bright yellow
+  vec3 col = mix(c0, c1, smoothstep(0.05, 0.35, heat));
+  col = mix(col, c2, smoothstep(0.35, 0.60, heat));
+  col = mix(col, c3, smoothstep(0.62, 0.92, heat));
 
-  vec3 c0 = vec3(0.50, 0.08, 0.00);
-  vec3 c1 = vec3(1.00, 0.36, 0.02);
-  vec3 c2 = vec3(1.00, 0.70, 0.16);
-  vec3 c3 = vec3(1.00, 0.94, 0.68);
-  vec3 col = mix(c0, c1, smoothstep(0.0, 0.40, heat));
-  col = mix(col, c2, smoothstep(0.40, 0.75, heat));
-  col = mix(col, c3, smoothstep(0.78, 1.00, heat));
+  // White-gold eruptions where the loops leave the surface
+  float flash = 0.0;
+  for (int i = 0; i < ${BURST_COUNT}; i++) {
+    float c = dot(n, uBursts[i].xyz);
+    flash += uBursts[i].w * (exp((c - 1.0) * 520.0) + 0.22 * exp((c - 1.0) * 110.0));
+  }
+  flash *= 0.75 + 0.5 * cells;
 
   vec3 viewDir = normalize(-vViewPos);
   float mu = clamp(dot(normalize(vNormalV), viewDir), 0.0, 1.0);
-  float limb = 0.40 + 0.60 * pow(mu, 0.55);
+  float limb = 0.55 + 0.45 * pow(mu, 0.6);
+  col *= limb * 1.15;
+  col += vec3(1.0, 0.85, 0.45) * flash * 1.8;
 
-  // Values above 1.0 on purpose, so bloom and god rays pick the Sun up
-  gl_FragColor = vec4(col * limb * 1.7, 1.0);
+  gl_FragColor = vec4(col, 1.0);
 }
 `;
 
@@ -129,6 +142,11 @@ void main() {
 
 export const CORONA_FRAG = /* glsl */ `
 uniform float uTime;
+uniform float uRatio;      // shell radius / Sun radius
+uniform vec3 uInner;
+uniform vec3 uOuter;
+uniform float uPower;
+uniform float uStrength;
 varying vec3 vObjPos;
 varying vec3 vNormalV;
 varying vec3 vViewPos;
@@ -136,12 +154,13 @@ ${NOISE_GLSL}
 void main() {
   vec3 viewDir = normalize(-vViewPos);
   float d = abs(dot(normalize(vNormalV), viewDir));
-  float falloff = pow(d, 1.7);
+  float limbD = sqrt(1.0 - 1.0 / (uRatio * uRatio));   // value of d at the Sun's edge
+  float x = clamp(d / limbD, 0.0, 1.0);                // 0 = shell edge, 1 = Sun edge
   vec3 dir = normalize(vObjPos);
-  float streamers = 0.65 + 0.35 * snoise(dir * 4.0 + vec3(0.0, uTime * 0.05, 0.0));
-  vec3 col = mix(vec3(1.0, 0.40, 0.06), vec3(1.0, 0.85, 0.50), pow(d, 3.0));
-  float a = falloff * streamers;
-  gl_FragColor = vec4(col * a * 1.6, a);
+  float streamers = 0.75 + 0.25 * snoise(dir * 6.0 + vec3(0.0, uTime * 0.08, 0.0));
+  float a = pow(x, uPower) * streamers * uStrength;
+  vec3 col = mix(uOuter, uInner, pow(x, 2.0));
+  gl_FragColor = vec4(col * a, a);
 }
 `;
 
@@ -174,10 +193,10 @@ varying vec3 vN;
 varying vec3 vV;
 void main() {
   float rim = pow(abs(dot(normalize(vN), normalize(vV))), 1.2);
-  float flow = 0.55 + 0.45 * sin(vUv.x * 28.0 - uTime * 3.0 + sin(vUv.y * 12.566));
-  vec3 col = mix(vec3(1.0, 0.22, 0.03), vec3(1.0, 0.75, 0.30), rim * flow);
+  float flow = 0.65 + 0.35 * sin(vUv.x * 28.0 - uTime * 3.0 + sin(vUv.y * 12.566));
+  vec3 col = mix(vec3(1.0, 0.58, 0.14), vec3(1.0, 0.94, 0.70), rim * flow);
   float a = rim * flow * uFade;
-  gl_FragColor = vec4(col * 2.2, a);
+  gl_FragColor = vec4(col * 2.6, a);
 }
 `;
 
@@ -207,9 +226,9 @@ varying float vLife;
 void main() {
   float d = length(gl_PointCoord - 0.5);
   float a = smoothstep(0.5, 0.1, d);
-  vec3 col = mix(vec3(1.0, 0.9, 0.5), vec3(1.0, 0.25, 0.03), vLife);
+  vec3 col = mix(vec3(1.0, 0.95, 0.72), vec3(1.0, 0.45, 0.06), vLife);
   float fade = smoothstep(0.0, 0.08, vLife) * (1.0 - vLife);
-  gl_FragColor = vec4(col * 2.0, a * fade * 0.8);
+  gl_FragColor = vec4(col * 1.4, a * fade * 0.7);
 }
 `;
 

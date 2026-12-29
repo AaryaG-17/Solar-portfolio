@@ -14,8 +14,8 @@ export default function Effects({ sun }: { sun: THREE.Mesh | null }) {
           samples={60}
           density={0.96}
           decay={0.93}
-          weight={0.4}
-          exposure={0.5}
+          weight={0.3}
+          exposure={0.3}
           clampMax={1}
           blur
         />

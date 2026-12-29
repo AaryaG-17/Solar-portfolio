@@ -45,3 +45,5 @@ html, body, #root { margin: 0; height: 100%; background: #02030a; color: #e8e8f0
   border: 1px solid rgba(255,255,255,0.2); background: transparent; color: #e8e8f0;
 }
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+.menu-hint { margin: 16px 12px 0; font-size: 12px; line-height: 1.5; opacity: 0.55; }
