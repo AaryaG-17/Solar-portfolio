@@ -1,9 +1,10 @@
 import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
+import { Billboard } from '@react-three/drei';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
-  BURST_COUNT, CORONA_FRAG, CORONA_VERT, EJECTA_FRAG, EJECTA_VERT,
+  BURST_COUNT, GLOW_FRAG, GLOW_VERT, EJECTA_FRAG, EJECTA_VERT,
   FLARE_FRAG, FLARE_VERT, SURFACE_FRAG, SURFACE_VERT,
 } from './shaders';
 
@@ -46,35 +47,36 @@ export function SunSurfaceMaterial() {
   );
 }
 
-function Corona({ radius, scale, inner, outer, power, strength }: {
-  radius: number; scale: number; inner: string; outer: string; power: number; strength: number;
-}) {
+const GLOW_EXTENT = 8; // Sun radii
+
+function Halo({ radius }: { radius: number }) {
   const uniforms = useMemo(
     () => ({
       uTime: { value: 0 },
-      uRatio: { value: scale },
-      uInner: { value: new THREE.Color(inner) },
-      uOuter: { value: new THREE.Color(outer) },
-      uPower: { value: power },
-      uStrength: { value: strength },
+      uR: { value: radius },
+      uExtent: { value: GLOW_EXTENT },
+      uHot: { value: new THREE.Color('#fff5cc') },
+      uMid: { value: new THREE.Color('#ff6a00') },
+      uDeep: { value: new THREE.Color('#660a00') },
     }),
-    [scale, inner, outer, power, strength]
+    [radius]
   );
   useFrame(({ clock }) => { uniforms.uTime.value = clock.elapsedTime; });
   return (
-    <mesh raycast={() => null}>
-      <sphereGeometry args={[radius * scale, 96, 96]} />
-      <shaderMaterial
-        uniforms={uniforms}
-        vertexShader={CORONA_VERT}
-        fragmentShader={CORONA_FRAG}
-        side={THREE.BackSide}
-        transparent
-        depthWrite={false}
-        blending={THREE.AdditiveBlending}
-        toneMapped={false}
-      />
-    </mesh>
+    <Billboard>
+      <mesh raycast={() => null}>
+        <planeGeometry args={[radius * GLOW_EXTENT * 2, radius * GLOW_EXTENT * 2]} />
+        <shaderMaterial
+          uniforms={uniforms}
+          vertexShader={GLOW_VERT}
+          fragmentShader={GLOW_FRAG}
+          transparent
+          depthWrite={false}
+          blending={THREE.AdditiveBlending}
+          toneMapped={false}
+        />
+      </mesh>
+    </Billboard>
   );
 }
 
@@ -257,9 +259,7 @@ export function SunEffects({ radius }: { radius: number }) {
         intensity={8}
         decay={0.3}
       />
-      {/* Tight golden-white halo, then a darker red glow behind it */}
-      <Corona radius={radius} scale={1.2} inner="#fff1b8" outer="#ffa51f" power={1.6} strength={1.5} />
-      <Corona radius={radius} scale={1.5} inner="#b3260a" outer="#3a0300" power={1.4} strength={0.55} />
+      <Halo radius={radius} />
       <group ref={spin}>
         <SolarFlares radius={radius} />
         <Ejecta radius={radius} />

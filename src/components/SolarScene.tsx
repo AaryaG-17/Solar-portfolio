@@ -10,12 +10,14 @@ import PlanetExtras from './PlanetExtras';
 import Effects from './Effects';
 import { SunEffects, SunSurfaceMaterial, SUN_SPIN } from './sun/Sun';
 import Space from './Space';
+import DustDisk from './DustDisk';
 import { visuals } from '../data/textures';
 import { registry } from './registry';
 
-// Looking slightly left of the Sun places it just right of centre.
-const OVERVIEW_TARGET = new THREE.Vector3(-9, 0, 0);
-const OVERVIEW_OFFSET = new THREE.Vector3(0, 40, 60);
+// Low, three-quarter hero view: Sun off-centre with the orbits sweeping past it.
+const OVERVIEW_TARGET = new THREE.Vector3(5, -2, 2);
+const OVERVIEW_OFFSET = new THREE.Vector3(-30, 15, 52);
+const INTRO_SECONDS = 4; // slow fly-in on first load
 const PAN_LIMIT = 70; // how far the overview can be panned from the Sun
 const TRANSITION_SECONDS = 1.8;
 
@@ -114,7 +116,9 @@ function CameraRig() {
     else look.copy(OVERVIEW_TARGET);
 
     if (!body) {
-      offset.copy(OVERVIEW_OFFSET);
+      // Pull back on narrow (portrait) screens so the system still fits.
+      const aspect = (camera as THREE.PerspectiveCamera).aspect;
+      offset.copy(OVERVIEW_OFFSET).multiplyScalar(Math.max(1, Math.min(1.9, 1.3 / aspect)));
     } else {
       if (body.id === 'sun') {
         offset.set(0.35, 0.45, 1);
@@ -134,13 +138,14 @@ function CameraRig() {
 
     if (moving.current) {
       // Ease toward the body's current position; it keeps orbiting while we travel.
-      const k = 1 - Math.exp(-3 * dt);
+      const intro = request === 0;
+      const k = 1 - Math.exp((intro ? -1.1 : -3) * dt);
       controls.target.lerp(look, k);
       camera.position.lerp(desired, k);
       controls.enabled = false;
 
       elapsed.current += dt;
-      if (elapsed.current > TRANSITION_SECONDS) {
+      if (elapsed.current > (intro ? INTRO_SECONDS : TRANSITION_SECONDS)) {
         moving.current = false;
         controls.enabled = true;
         setSettled(true);
@@ -178,6 +183,7 @@ function SceneContents() {
     <>
       <color attach="background" args={['#02030a']} />
       <Space />
+      <DustDisk />
       <ambientLight intensity={0.08} />
 
       <BodyNode id="sun" />
@@ -198,7 +204,7 @@ export default function SolarScene() {
   return (
     <Canvas
       dpr={[1, 1.75]}
-      camera={{ position: [-9, 40, 60], fov: 45, near: 0.1, far: 2000 }}
+      camera={{ position: [-75, 55, 115], fov: 45, near: 0.1, far: 2000 }}
     >
       <SceneContents />
     </Canvas>

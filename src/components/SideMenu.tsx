@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { bodies } from '../data/bodies';
 import { useStore } from '../store';
 
@@ -7,22 +8,46 @@ export default function SideMenu() {
   const focusedId = useStore((s) => s.focusedId);
   const focus = useStore((s) => s.focus);
 
-  const renderTree = (parentId: string, depth: number): JSX.Element[] =>
-    bodies
-      .filter((b) => b.parent === parentId)
-      .map((b) => (
-        <div key={b.id}>
-          <button
-            className={`menu-item${focusedId === b.id ? ' active' : ''}`}
-            style={{ paddingLeft: 16 + depth * 16 }}
-            onClick={() => focus(b.id)}
-          >
-            <span className="menu-name">{b.name}</span>
-            <span className="menu-section">{b.section}</span>
-          </button>
-          {renderTree(b.id, depth + 1)}
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+
+  const item = (id: string, depth: number) => {
+    const b = bodies.find((x) => x.id === id)!;
+    return (
+      <button
+        className={`menu-item${focusedId === id ? ' active' : ''}`}
+        style={{ paddingLeft: 12 + depth * 20 }}
+        onClick={() => focus(id)}
+      >
+        <span className="menu-name">{b.name}</span>
+        <span className="menu-section">{b.section}</span>
+      </button>
+    );
+  };
+
+  const planets = bodies
+    .filter((b) => b.parent === 'sun')
+    .map((planet) => {
+      const moons = bodies.filter((b) => b.parent === planet.id);
+      const open = expanded[planet.id] ?? moons.some((m) => m.id === focusedId);
+      return (
+        <div key={planet.id}>
+          <div className="menu-row">
+            {item(planet.id, 0)}
+            {moons.length > 0 && (
+              <button
+                className={`menu-expand${open ? ' open' : ''}`}
+                aria-expanded={open}
+                aria-label={`${open ? 'Hide' : 'Show'} moons of ${planet.name}`}
+                onClick={() => setExpanded((e) => ({ ...e, [planet.id]: !open }))}
+              >
+                ▾
+              </button>
+            )}
+          </div>
+          {open && moons.map((m) => <div key={m.id}>{item(m.id, 1)}</div>)}
         </div>
-      ));
+      );
+    });
 
   const sun = bodies.find((b) => b.id === 'sun')!;
 
@@ -42,7 +67,7 @@ export default function SideMenu() {
           <span className="menu-name">{sun.name}</span>
           <span className="menu-section">{sun.section}</span>
         </button>
-        {renderTree('sun', 0)}
+        {planets}
         <p className="menu-hint">Drag to rotate · Right-drag or two fingers to pan · Scroll to zoom</p>
       </nav>
     </>

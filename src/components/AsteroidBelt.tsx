@@ -1,6 +1,7 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 interface AsteroidBeltProps {
   innerRadius: number;
@@ -20,6 +21,36 @@ function mulberry32(seed: number) {
   };
 }
 
+const VARIANTS = 6;
+const BASE_SIZE = 0.15;
+const COLORS = ['#3d3835', '#635347', '#7d736a'];
+
+// A lumpy, lopsided rock: broad lobes and dents plus per-vertex roughness.
+function makeRock(seed: number) {
+  const rand = mulberry32(seed);
+  const raw = new THREE.IcosahedronGeometry(1, 2);
+  raw.deleteAttribute('normal');
+  raw.deleteAttribute('uv');
+  const geo = mergeVertices(raw); // shared vertices give smooth normals
+  raw.dispose();
+  const lobes = Array.from({ length: 9 }, () => ({
+    dir: new THREE.Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5).normalize(),
+    amp: (rand() - 0.45) * 0.9,
+    sharp: 2 + rand() * 5,
+  }));
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  const v = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i).normalize();
+    let r = 1 + (rand() - 0.5) * 0.34;
+    for (const l of lobes) r += l.amp * Math.pow(Math.max(v.dot(l.dir), 0), l.sharp);
+    v.multiplyScalar(Math.max(r, 0.45));
+    pos.setXYZ(i, v.x, v.y, v.z);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
 export default function AsteroidBelt({
   innerRadius,
   outerRadius,
@@ -27,48 +58,75 @@ export default function AsteroidBelt({
   speed = 0.12,
 }: AsteroidBeltProps) {
   const group = useRef<THREE.Group>(null);
-  const mesh = useRef<THREE.InstancedMesh>(null);
+  const meshes = useRef<(THREE.InstancedMesh | null)[]>([]);
+  const rocks = useMemo(() => Array.from({ length: VARIANTS }, (_, i) => makeRock(100 + i)), []);
+  const perVariant = Math.floor(count / VARIANTS);
 
   useLayoutEffect(() => {
-    const instanced = mesh.current;
-    if (!instanced) return;
-
     const rand = mulberry32(42);
     const dummy = new THREE.Object3D();
     const color = new THREE.Color();
     const width = outerRadius - innerRadius;
 
-    for (let i = 0; i < count; i++) {
-      const angle = rand() * Math.PI * 2;
-      // Averaging two samples concentrates rocks toward the middle of the belt.
-      const radius = innerRadius + width * ((rand() + rand()) / 2);
-      const height = (rand() - 0.5) * 0.8;
-      const size = 0.03 + Math.pow(rand(), 3) * 0.12;
-
-      dummy.position.set(Math.cos(angle) * radius, height, Math.sin(angle) * radius);
-      dummy.rotation.set(rand() * Math.PI, rand() * Math.PI, rand() * Math.PI);
-      dummy.scale.setScalar(size);
-      dummy.updateMatrix();
-      instanced.setMatrixAt(i, dummy.matrix);
-
-      color.setHSL(0.08, 0.12, 0.28 + rand() * 0.22);
-      instanced.setColorAt(i, color);
-    }
-
-    instanced.instanceMatrix.needsUpdate = true;
-    if (instanced.instanceColor) instanced.instanceColor.needsUpdate = true;
-  }, [count, innerRadius, outerRadius]);
+    meshes.current.forEach((instanced) => {
+      if (!instanced) return;
+      for (let i = 0; i < perVariant; i++) {
+        const angle = rand() * Math.PI * 2;
+        const radius = innerRadius + width * ((rand() + rand()) / 2);
+        // ~85% pebbles, ~15% larger rocks, each skewed toward the small end
+        const size = BASE_SIZE * (rand() < 0.85
+          ? 0.15 + 0.2 * Math.pow(rand(), 2)
+          : 0.5 + 0.7 * Math.pow(rand(), 2.5));
+        dummy.position.set(Math.cos(angle) * radius, (rand() - 0.5) * 0.8, Math.sin(angle) * radius);
+        dummy.rotation.set(rand() * 6.28, rand() * 6.28, rand() * 6.28);
+        dummy.scale.set(size * (0.7 + rand() * 0.8), size * (0.55 + rand() * 0.6), size * (0.7 + rand() * 0.7));
+        dummy.updateMatrix();
+        instanced.setMatrixAt(i, dummy.matrix);
+        color.set(COLORS[Math.floor(rand() * COLORS.length)]).multiplyScalar(0.85 + rand() * 0.3);
+        instanced.setColorAt(i, color);
+      }
+      instanced.instanceMatrix.needsUpdate = true;
+      if (instanced.instanceColor) instanced.instanceColor.needsUpdate = true;
+    });
+  }, [perVariant, innerRadius, outerRadius]);
 
   useFrame((_, dt) => {
     if (group.current) group.current.rotation.y += speed * dt;
   });
 
+  const dustUniforms = useMemo(
+    () => ({ uIn: { value: innerRadius }, uOut: { value: outerRadius } }),
+    [innerRadius, outerRadius]
+  );
+
   return (
     <group ref={group}>
-      <instancedMesh ref={mesh} args={[undefined, undefined, count]} raycast={() => null}>
-        <dodecahedronGeometry args={[1, 0]} />
-        <meshStandardMaterial roughness={1} metalness={0} flatShading />
-      </instancedMesh>
+      {rocks.map((geo, i) => (
+        <instancedMesh
+          key={i}
+          ref={(el) => { meshes.current[i] = el; }}
+          args={[geo, undefined, perVariant]}
+          raycast={() => null}
+          frustumCulled={false}
+        >
+          {/* warm tint gives golden highlights on the Sun-facing side */}
+          <meshStandardMaterial color="#ffe0ad" roughness={0.9} metalness={0.08} />
+        </instancedMesh>
+      ))}
+      <mesh rotation-x={-Math.PI / 2} raycast={() => null}>
+        <ringGeometry args={[innerRadius - 1, outerRadius + 1, 192, 8]} />
+        <shaderMaterial
+          uniforms={dustUniforms}
+          vertexShader={`varying float vR; void main(){ vR = length(position.xy); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`}
+          fragmentShader={`uniform float uIn; uniform float uOut; varying float vR;
+            void main(){ float t = (vR - uIn + 1.0) / (uOut - uIn + 2.0);
+              gl_FragColor = vec4(0.55, 0.42, 0.30, 0.08 * pow(max(sin(t * 3.14159), 0.0), 1.5)); }`}
+          side={THREE.DoubleSide}
+          transparent
+          depthWrite={false}
+          blending={THREE.AdditiveBlending}
+        />
+      </mesh>
     </group>
   );
 }

@@ -120,47 +120,44 @@ void main() {
   float mu = clamp(dot(normalize(vNormalV), viewDir), 0.0, 1.0);
   float limb = 0.55 + 0.45 * pow(mu, 0.6);
   col *= limb * 1.15;
+  // Fresnel rim: incandescent #fff5cc at the limb so the edge melts into the glow
+  float rim = pow(1.0 - mu, 2.2);
+  col = mix(col, vec3(1.0, 0.913, 0.603) * 1.35, clamp(rim * 1.15, 0.0, 1.0));
   col += vec3(1.0, 0.85, 0.45) * flash * 1.8;
 
   gl_FragColor = vec4(col, 1.0);
 }
 `;
 
-// ---------- Corona: soft rim glow with slowly moving streamers ----------
-export const CORONA_VERT = /* glsl */ `
-varying vec3 vObjPos;
-varying vec3 vNormalV;
-varying vec3 vViewPos;
+// ---------- Halo: one wide camera-facing glow ----------
+export const GLOW_VERT = /* glsl */ `
+varying vec2 vPos;
 void main() {
-  vObjPos = position;
-  vNormalV = normalize(normalMatrix * normal);
-  vec4 mv = modelViewMatrix * vec4(position, 1.0);
-  vViewPos = mv.xyz;
-  gl_Position = projectionMatrix * mv;
+  vPos = position.xy;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }
 `;
 
-export const CORONA_FRAG = /* glsl */ `
+export const GLOW_FRAG = /* glsl */ `
 uniform float uTime;
-uniform float uRatio;      // shell radius / Sun radius
-uniform vec3 uInner;
-uniform vec3 uOuter;
-uniform float uPower;
-uniform float uStrength;
-varying vec3 vObjPos;
-varying vec3 vNormalV;
-varying vec3 vViewPos;
+uniform float uR;       // Sun radius
+uniform float uExtent;  // glow half-width in Sun radii
+uniform vec3 uHot;
+uniform vec3 uMid;
+uniform vec3 uDeep;
+varying vec2 vPos;
 ${NOISE_GLSL}
 void main() {
-  vec3 viewDir = normalize(-vViewPos);
-  float d = abs(dot(normalize(vNormalV), viewDir));
-  float limbD = sqrt(1.0 - 1.0 / (uRatio * uRatio));   // value of d at the Sun's edge
-  float x = clamp(d / limbD, 0.0, 1.0);                // 0 = shell edge, 1 = Sun edge
-  vec3 dir = normalize(vObjPos);
-  float streamers = 0.75 + 0.25 * snoise(dir * 6.0 + vec3(0.0, uTime * 0.08, 0.0));
-  float a = pow(x, uPower) * streamers * uStrength;
-  vec3 col = mix(uOuter, uInner, pow(x, 2.0));
-  gl_FragColor = vec4(col * a, a);
+  float r = length(vPos) / uR;
+  float d = max(r - 1.0, 0.0);
+  vec2 dir = vPos / max(length(vPos), 0.0001);
+  float wisps = snoise(vec3(dir * 3.0, d * 0.7 - uTime * 0.07)) + 0.5 * snoise(vec3(dir * 8.0, d * 1.6 - uTime * 0.1));
+  float fall = 0.75 * exp(-d * 2.4) + 0.3 * exp(-d * 0.65);
+  float edge = 1.0 - smoothstep(0.45, 0.88, r / uExtent); // zero well inside the quad
+  float a = fall * edge * (1.0 + 0.28 * wisps * smoothstep(0.0, 0.8, d));
+  vec3 col = mix(uHot, uMid, smoothstep(0.0, 0.9, d));
+  col = mix(col, uDeep, smoothstep(0.9, 3.5, d));
+  gl_FragColor = vec4(col * 1.25, clamp(a, 0.0, 1.0));
 }
 `;
 

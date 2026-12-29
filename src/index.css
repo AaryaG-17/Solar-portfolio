@@ -30,20 +30,44 @@ html, body, #root { margin: 0; height: 100%; background: #02030a; color: #e8e8f0
 .menu-name { font-weight: 600; }
 .menu-section { font-size: 12px; opacity: 0.6; }
 
-/* Info panel */
-.info-panel {
-  position: absolute; right: 24px; top: 50%; transform: translateY(-50%);
-  width: min(360px, calc(100vw - 48px)); padding: 24px; border-radius: 12px;
-  background: rgba(8, 10, 22, 0.85); border: 1px solid rgba(255,255,255,0.1);
-  z-index: 10; animation: fadeIn 0.6s ease;
+/* Buttons */
+.pill {
+  padding: 10px 18px; border-radius: 999px; cursor: pointer; font: inherit; color: #fff5cc;
+  border: 1px solid rgba(255, 220, 150, 0.4); background: rgba(8, 10, 22, 0.55);
 }
-.info-panel h2 { margin: 4px 0 12px; }
-.info-panel ul { padding-left: 18px; }
-.info-section { margin: 0; font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; opacity: 0.6; }
-.back-button {
-  margin-top: 16px; padding: 10px 16px; border-radius: 8px; cursor: pointer;
-  border: 1px solid rgba(255,255,255,0.2); background: transparent; color: #e8e8f0;
+.pill:hover, .pill:focus-visible { background: rgba(255, 170, 60, 0.2); }
+.journey-start { position: absolute; bottom: 36px; left: 50%; transform: translateX(-50%); z-index: 9; }
+
+/* Information surrounding the focused body */
+.surround { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 9; }
+.edge {
+  position: absolute; margin: 0; pointer-events: auto; line-height: 1.6;
+  text-shadow: 0 1px 3px #000, 0 0 18px #000;
+  opacity: 0; visibility: hidden;
+  transition: transform 0.55s cubic-bezier(0.22, 0.8, 0.3, 1), opacity 0.55s, visibility 0.55s, left 0.4s;
 }
-@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+.surround.visible .edge { opacity: 1; visibility: visible; transform: none; }
+.edge-top { top: 28px; left: 0; right: 0; text-align: center; transform: translateY(-160%); pointer-events: none; }
+.edge-top h2 { margin: 0; font-size: clamp(32px, 5vw, 58px); font-weight: 300; }
+.edge-top p { margin: 0; color: #ffc978; }
+.edge-left, .edge-right { top: 28%; width: min(300px, 27vw); max-height: 48%; overflow-y: auto; }
+.edge-left { left: 5vw; text-align: right; font-size: 18px; transform: translateX(-130%); }
+.edge-right { right: 5vw; padding-left: 18px; transform: translateX(130%); }
+.edge-bottom { bottom: 24px; left: 0; right: 0; text-align: center; transform: translateY(160%); pointer-events: none; }
+.edge-bottom div { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; }
+.edge-bottom button { pointer-events: auto; }
+.edge-bottom small { display: block; margin-top: 8px; opacity: 0.7; }
+@media (min-width: 701px) { .surround.with-menu .edge-left { left: 300px; } }
+@media (max-width: 700px) {
+  .edge-top { top: 68px; }
+  .edge-left, .edge-right { left: 20px; right: 20px; width: auto; max-height: 18%; }
+  .edge-left { top: 180px; text-align: center; font-size: 15px; }
+  .edge-right { top: auto; bottom: 140px; font-size: 14px; }
+}
+@media (prefers-reduced-motion: reduce) { .edge { transition: none; } }
+
+.menu-row { display: flex; }
+.menu-expand { border: 0; background: transparent; color: #e8e8f0; cursor: pointer; width: 36px; }
+.menu-expand:not(.open) { transform: rotate(-90deg); }
 
 .menu-hint { margin: 16px 12px 0; font-size: 12px; line-height: 1.5; opacity: 0.55; }
