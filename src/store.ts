@@ -1,7 +1,14 @@
 import { create } from 'zustand';
 import { bodies, bodyById } from './data/bodies';
 
-const planets = bodies.filter((b) => b.parent === 'sun').map((b) => b.id);
+// The tour runs from the Sun outward and does not wrap around.
+export const tour = ['sun', ...bodies.filter((b) => b.parent === 'sun').map((b) => b.id)];
+
+// A moon counts as its planet, so the tour carries on from there.
+export const tourIndex = (id: string | null) => {
+  const body = id ? bodyById(id) : undefined;
+  return tour.indexOf(body && body.parent && body.parent !== 'sun' ? body.parent : id ?? '');
+};
 
 interface AppState {
   focusedId: string | null;   // null = cinematic overview
@@ -22,14 +29,13 @@ export const useStore = create<AppState>((set) => ({
   menuOpen: false,
   journey: false,
   startJourney: () =>
-    set((s) => ({ journey: true, menuOpen: false, focusedId: planets[0], settled: false, request: s.request + 1 })),
+    set((s) => ({ journey: true, menuOpen: false, focusedId: tour[0], settled: false, request: s.request + 1 })),
   step: (dir) =>
     set((s) => {
-      const body = s.focusedId ? bodyById(s.focusedId) : undefined;
-      // A moon counts as its planet, so the tour carries on from there.
-      const at = planets.indexOf(body?.parent === 'sun' ? body.id : body?.parent ?? '');
-      const next = at < 0 ? (dir === 1 ? 0 : planets.length - 1) : (at + dir + planets.length) % planets.length;
-      return { focusedId: planets[next], settled: false, request: s.request + 1 };
+      const next = tourIndex(s.focusedId) + dir;
+      // Nothing before the Sun or past Neptune, and Mercury has no previous planet.
+      if (next < 0 || next >= tour.length || (dir === -1 && s.focusedId === 'mercury')) return s;
+      return { focusedId: tour[next], settled: false, request: s.request + 1 };
     }),
   request: 0,
   focus: (id) => set((s) => ({ focusedId: id, journey: id !== null && s.journey, settled: false, request: s.request + 1 })),

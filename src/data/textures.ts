@@ -64,6 +64,11 @@ export const visuals: Record<string, BodyVisuals> = {
   deimos: { procedural: { seed: 21, axes: [1.15, 1.0, 0.9], craters: 60 } },
   io: { surface: { map: tex('io.jpg'), roughness: 1 } },
   europa: { surface: { map: tex('europa.jpg'), roughness: 0.9 } },
+  ganymede: { procedural: { seed: 33, axes: [1, 1, 1], craters: 110 } },
+  rhea: { procedural: { seed: 41, axes: [1, 1, 1], craters: 130 } },
+  iapetus: { procedural: { seed: 52, axes: [1, 1, 1], craters: 90 } },
+  dione: { procedural: { seed: 63, axes: [1, 1, 1], craters: 80 } },
+  tethys: { procedural: { seed: 74, axes: [1, 1, 1], craters: 100 } },
   titan: {
     // The map is a greyscale surface view; Titan looks orange from space because of its haze.
     surface: { map: tex('titan.jpg'), tint: '#f0a848', roughness: 1 },

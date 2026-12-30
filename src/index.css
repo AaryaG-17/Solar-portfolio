@@ -1,6 +1,6 @@
 * { box-sizing: border-box; }
 
-html, body, #root { margin: 0; height: 100%; background: #02030a; color: #e8e8f0; font-family: system-ui, sans-serif; overflow: hidden; }
+html, body, #root { margin: 0; height: 100%; background: #02030a; color: #e8e8f0; font-family: 'Manrope', system-ui, sans-serif; font-weight: 500; overflow: hidden; }
 
 .app { position: fixed; inset: 0; }
 .app canvas { position: absolute; inset: 0; }
@@ -57,10 +57,20 @@ html, body, #root { margin: 0; height: 100%; background: #02030a; color: #e8e8f0
 .edge-bottom div { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; }
 .edge-bottom button { pointer-events: auto; }
 .edge-bottom small { display: block; margin-top: 8px; opacity: 0.7; }
+/* Cleaner, heavier information text */
+.surround { -webkit-font-smoothing: antialiased; }
+.edge { color: #fff; text-shadow: 0 1px 2px #000, 0 0 6px #000, 0 0 20px #000; }
+.edge-top h2 { font-weight: 800; letter-spacing: -0.02em; }
+.edge-top p { font-weight: 700; font-size: 18px; }
+.edge-left, .edge-right { top: 24%; width: min(360px, 29vw); max-height: 58%; scrollbar-width: thin; }
+.edge-left { font-size: 17px; font-weight: 600; }
+.edge-right { font-size: 15px; font-weight: 600; list-style: none; padding-left: 0; overflow-wrap: anywhere; }
+.edge-right li { margin-bottom: 10px; padding-left: 12px; border-left: 3px solid #ffb04d; }
+.pill { font-weight: 700; }
 @media (min-width: 701px) { .surround.with-menu .edge-left { left: 300px; } }
 @media (max-width: 700px) {
   .edge-top { top: 68px; }
-  .edge-left, .edge-right { left: 20px; right: 20px; width: auto; max-height: 18%; }
+  .edge-left, .edge-right { left: 20px; right: 20px; width: auto; max-height: 22%; }
   .edge-left { top: 180px; text-align: center; font-size: 15px; }
   .edge-right { top: auto; bottom: 140px; font-size: 14px; }
 }

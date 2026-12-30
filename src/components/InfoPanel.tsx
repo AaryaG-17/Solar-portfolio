@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { bodyById } from '../data/bodies';
-import { useStore } from '../store';
+import { tour, tourIndex, useStore } from '../store';
 
 const EXIT_MS = 550;
 
@@ -64,9 +64,13 @@ export default function InfoPanel() {
           </ul>
           <footer className="edge edge-bottom">
             <div>
-              {journey && <button className="pill" onClick={() => step(-1)}>Previous planet</button>}
+              {journey && tourIndex(body.id) > 0 && body.id !== 'mercury' && (
+                <button className="pill" onClick={() => step(-1)}>Previous planet</button>
+              )}
               <button className="pill" onClick={() => focus(null)}>Back to overview</button>
-              {journey && <button className="pill" onClick={() => step(1)}>Next planet</button>}
+              {journey && tourIndex(body.id) < tour.length - 1 && (
+                <button className="pill" onClick={() => step(1)}>Next planet</button>
+              )}
             </div>
             {journey && <small>Use the left and right arrow keys to travel</small>}
           </footer>
