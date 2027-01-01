@@ -1,5 +1,10 @@
 // Single source of truth for the solar system and the resume content.
 
+export interface Place { x?: number; y?: number; w?: number } // x and w in vw, y in vh
+export interface Extra extends Place { id: string; text: string }
+export type Block = 'top' | 'left' | 'right';
+
+// Text fields accept: **bold**, __italic__, [label](https://url) and {20:sized text}.
 export interface Body {
   id: string;
   name: string;
@@ -17,25 +22,25 @@ export interface Body {
   content: {
     summary: string;
     items: string[];
+    extras?: Extra[];
+    place?: Partial<Record<Block, Place>>;
   };
 }
 
 export const bodies: Body[] = [
   {
-    id: 'sun', name: 'Sun', section: "Aarya Gore", parent: null,
+    id: 'sun', name: "Sun", section: "Introduction", parent: null,
     radius: 3, orbitRadius: 0, orbitSpeed: 0, phase: 0,
     color: '#ffcc66', emissive: true, focusDistance: 12,
     content: {
       summary: "Computer Science (Software Engineering) student and AI-assisted software developer, finding problems and building solutions.",
       items: [
-        "He/Him",
-        "Vishwakarma Institute of Technology",
-        "Pune Division, Maharashtra, India",
+        "He/Him, Vishwakarma Institute of Technology, Pune Division, Maharashtra, India",
       ],
     },
   },
   {
-    id: 'mercury', name: 'Mercury', section: "Education", parent: "sun",
+    id: 'mercury', name: "Mercury", section: "Education", parent: "sun",
     radius: 0.4, orbitRadius: 7, orbitSpeed: 1.2, phase: 0,
     color: '#b5b5b5', focusDistance: 4,
     content: {
@@ -48,7 +53,7 @@ export const bodies: Body[] = [
     },
   },
   {
-    id: 'venus', name: 'Venus', section: "Experience", parent: "sun",
+    id: 'venus', name: "Venus", section: "Experience", parent: "sun",
     radius: 0.7, orbitRadius: 10, orbitSpeed: 0.9, phase: 0.8,
     color: '#e8c48a', focusDistance: 5.5,
     content: {
@@ -61,7 +66,7 @@ export const bodies: Body[] = [
     },
   },
   {
-    id: 'earth', name: 'Earth', section: "About", parent: "sun",
+    id: 'earth', name: "Earth", section: "About", parent: "sun",
     radius: 0.75, orbitRadius: 14, orbitSpeed: 0.7, phase: 1.6,
     color: '#3b7bd4', tilt: 0.41, focusDistance: 5.5,
     content: {
@@ -71,7 +76,7 @@ export const bodies: Body[] = [
     },
   },
   {
-    id: 'moon', name: 'Moon', section: "AI in my workflow", parent: "earth",
+    id: 'moon', name: "Moon", section: "AI in my workflow", parent: "earth",
     radius: 0.2, orbitRadius: 2, orbitSpeed: 2.5, phase: 0,
     color: '#cccccc', focusDistance: 2.5,
     content: {
@@ -83,53 +88,40 @@ export const bodies: Body[] = [
     },
   },
   {
-    id: 'mars', name: 'Mars', section: "Skills", parent: "sun",
+    id: 'mars', name: "Mars", section: "Skills", parent: "sun",
     radius: 0.55, orbitRadius: 18, orbitSpeed: 0.55, phase: 2.4,
     color: '#c1582f', focusDistance: 4.5,
     content: {
       summary: "Skills, split across two moons.",
       items: [
-        "Phobos: Software skills",
-        "Deimos: Concepts and methods",
+        "Phobos: Software skills, Deimos: Concepts and methods",
       ],
     },
   },
   {
-    id: 'phobos', name: 'Phobos', section: "Software skills", parent: "mars",
+    id: 'phobos', name: "Phobos", section: "Software skills", parent: "mars",
     radius: 0.12, orbitRadius: 1.5, orbitSpeed: 2.0, phase: 0,
     color: '#8a7d72', focusDistance: 1.6,
     content: {
       summary: "Languages, libraries and tools.",
       items: [
-        "Python",
-        "SQL",
-        "MySQL",
-        "FastAPI",
-        "RapidFuzz",
-        "Astropy",
-        "pytest",
-        "Git",
-        "GitHub",
+        "Python, SQL, MySQL, FastAPI, RapidFuzz, Astropy, pytest, Git, GitHub",
       ],
     },
   },
   {
-    id: 'deimos', name: 'Deimos', section: "Concepts and methods", parent: "mars",
+    id: 'deimos', name: "Deimos", section: "Concepts and methods", parent: "mars",
     radius: 0.09, orbitRadius: 2.2, orbitSpeed: 1.2, phase: 2.0,
     color: '#9a8c7e', focusDistance: 1.4,
     content: {
       summary: "Ways of working and areas of knowledge.",
       items: [
-        "Database Management System (DBMS)",
-        "Scientific Computing",
-        "Monte Carlo Simulation",
-        "Iterative Development",
-        "Prompt Writing",
+        "Database Management System (DBMS), Scientific Computing, Monte Carlo Simulation, Iterative Development, Prompt Writing",
       ],
     },
   },
   {
-    id: 'jupiter', name: 'Jupiter', section: "Projects", parent: "sun",
+    id: 'jupiter', name: "Jupiter", section: "Projects", parent: "sun",
     radius: 1.8, orbitRadius: 26, orbitSpeed: 0.3, phase: 3.2,
     color: '#d8b58a', focusDistance: 9,
     content: {
@@ -142,7 +134,7 @@ export const bodies: Body[] = [
     },
   },
   {
-    id: 'io', name: 'Io', section: "Physics Constraint Engine (PCE)", parent: "jupiter",
+    id: 'io', name: "Io", section: "Physics Constraint Engine (PCE)", parent: "jupiter",
     radius: 0.25, orbitRadius: 3.2, orbitSpeed: 1.5, phase: 0,
     color: '#e8d56a', focusDistance: 2.5,
     content: {
@@ -157,7 +149,7 @@ export const bodies: Body[] = [
     },
   },
   {
-    id: 'europa', name: 'Europa', section: "Advanced Inventory Management System", parent: "jupiter",
+    id: 'europa', name: "Europa", section: "Advanced Inventory Management System", parent: "jupiter",
     radius: 0.22, orbitRadius: 4.2, orbitSpeed: 1.1, phase: 2.2,
     color: '#d9d2c3', focusDistance: 2.5,
     content: {
@@ -174,7 +166,7 @@ export const bodies: Body[] = [
     },
   },
   {
-    id: 'ganymede', name: 'Ganymede', section: "GestureOS", parent: "jupiter",
+    id: 'ganymede', name: "Ganymede", section: "GestureOS", parent: "jupiter",
     radius: 0.3, orbitRadius: 5.3, orbitSpeed: 0.8, phase: 4.1,
     color: '#a89f94', focusDistance: 2.5,
     content: {
@@ -187,22 +179,18 @@ export const bodies: Body[] = [
     },
   },
   {
-    id: 'saturn', name: 'Saturn', section: "Certifications", parent: "sun",
+    id: 'saturn', name: "Saturn", section: "Certifications", parent: "sun",
     radius: 1.5, orbitRadius: 34, orbitSpeed: 0.2, phase: 4.0,
     color: '#e3cf9d', rings: true, focusDistance: 9,
     content: {
       summary: "Five certifications, one on each moon.",
       items: [
-        "Titan: AI Fluency",
-        "Rhea: Python Logic & Flow",
-        "Iapetus: Python Fundamentals",
-        "Dione: AI Foundations",
-        "Tethys: Claude 101",
+        "Titan: AI Fluency, Rhea: Python Logic & Flow, Iapetus: Python Fundamentals, Dione: AI Foundations, Tethys: Claude 101",
       ],
     },
   },
   {
-    id: 'titan', name: 'Titan', section: "AI Fluency: Framework and Foundations", parent: "saturn",
+    id: 'titan', name: "Titan", section: "AI Fluency: Framework and Foundations", parent: "saturn",
     radius: 0.3, orbitRadius: 3.7, orbitSpeed: 0.9, phase: 1.0,
     color: '#e0a84e', focusDistance: 2.5,
     content: {
@@ -213,7 +201,7 @@ export const bodies: Body[] = [
     },
   },
   {
-    id: 'rhea', name: 'Rhea', section: "Python Section 2/3: Logic & Flow", parent: "saturn",
+    id: 'rhea', name: "Rhea", section: "Python Section 2/3: Logic & Flow", parent: "saturn",
     radius: 0.2, orbitRadius: 4.3, orbitSpeed: 0.75, phase: 3.0,
     color: '#bdb8b0', focusDistance: 2.2,
     content: {
@@ -226,7 +214,7 @@ export const bodies: Body[] = [
     },
   },
   {
-    id: 'iapetus', name: 'Iapetus', section: "Python Section 1/3: Python Fundamentals", parent: "saturn",
+    id: 'iapetus', name: "Iapetus", section: "Python Section 1/3: Python Fundamentals", parent: "saturn",
     radius: 0.19, orbitRadius: 4.9, orbitSpeed: 0.62, phase: 5.0,
     color: '#9d9488', focusDistance: 2.2,
     content: {
@@ -239,19 +227,18 @@ export const bodies: Body[] = [
     },
   },
   {
-    id: 'dione', name: 'Dione', section: "AI Foundations", parent: "saturn",
+    id: 'dione', name: "Dione", section: "AI Foundations", parent: "saturn",
     radius: 0.17, orbitRadius: 5.5, orbitSpeed: 0.5, phase: 0.4,
     color: '#c9c4bc', focusDistance: 2,
     content: {
       summary: "OpenAI. Issued Oct 2026, expires Apr 2027.",
       items: [
-        "Skill: Prompt Writing",
-        "Credential ID: 196647460",
+        "Skill: Prompt Writing, Credential ID: 196647460",
       ],
     },
   },
   {
-    id: 'tethys', name: 'Tethys', section: "Claude 101", parent: "saturn",
+    id: 'tethys', name: "Tethys", section: "Claude 101", parent: "saturn",
     radius: 0.16, orbitRadius: 6.1, orbitSpeed: 0.42, phase: 2.1,
     color: '#d6d3cd', focusDistance: 2,
     content: {
@@ -263,7 +250,7 @@ export const bodies: Body[] = [
     },
   },
   {
-    id: 'uranus', name: 'Uranus', section: "Interests", parent: "sun",
+    id: 'uranus', name: "Uranus", section: "Interests", parent: "sun",
     radius: 1.1, orbitRadius: 41, orbitSpeed: 0.14, phase: 5.0,
     color: '#9fdde0', focusDistance: 6.5,
     content: {
@@ -274,7 +261,7 @@ export const bodies: Body[] = [
     },
   },
   {
-    id: 'neptune', name: 'Neptune', section: "Contact", parent: "sun",
+    id: 'neptune', name: "Neptune", section: "Contact", parent: "sun",
     radius: 1.05, orbitRadius: 47, orbitSpeed: 0.11, phase: 0.5,
     color: '#4166d5', focusDistance: 6.5,
     content: {

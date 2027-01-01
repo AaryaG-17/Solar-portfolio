@@ -1,6 +1,7 @@
 * { box-sizing: border-box; }
+button, input { font-family: inherit; }
 
-html, body, #root { margin: 0; height: 100%; background: #02030a; color: #e8e8f0; font-family: 'Manrope', system-ui, sans-serif; font-weight: 500; overflow: hidden; }
+html, body, #root { margin: 0; height: 100%; background: #02030a; color: #e8e8f0; font-family: 'Inter', system-ui, sans-serif; font-weight: 500; overflow: hidden; }
 
 .app { position: fixed; inset: 0; }
 .app canvas { position: absolute; inset: 0; }
@@ -53,18 +54,21 @@ html, body, #root { margin: 0; height: 100%; background: #02030a; color: #e8e8f0
   .surround .edge-left, .surround .edge-right { width: var(--w, min(360px, 29vw)); }
 }
 .edge-extra { left: 35vw; top: 64vh; width: var(--w, 26vw); translate: var(--x, 0) var(--y, 0); transform: translateY(160%); overflow-wrap: anywhere; font-size: 16px; font-weight: 600; text-align: center; }
-.edge-extra p, .phone-only { white-space: pre-line; }
-@media (min-width: 701px) { .phone-only, .edge-right.gone > :not(.phone-only) { display: none; } }
-@media (max-width: 700px) { .edge-extra { display: none; } .edge-right.gone > :not(.phone-only) { display: none; } }
-.editbar { flex-wrap: wrap; justify-content: flex-end; max-width: 70vw; }
-.editbar { position: absolute; top: 14px; right: 14px; z-index: 20; display: flex; align-items: center; gap: 8px; }
-.handle { display: flex; justify-content: center; gap: 6px; margin-bottom: 6px; }
-.handle button { font: inherit; font-size: 12px; cursor: pointer; color: #fff; background: #2a2418; border: 1px solid #ffb04d; border-radius: 6px; }
+@media (min-width: 701px) { .phone-only, .edge-right.phone { display: none; } }
+@media (max-width: 700px) { .edge-extra { display: none; } }
+.editbar { position: absolute; top: 14px; right: 14px; z-index: 20; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; max-width: 70vw; }
+.handle { display: flex; justify-content: center; gap: 6px; margin-bottom: 6px; opacity: 0; }
+.edge:hover .handle, .edge:focus-within .handle { opacity: 1; }
+.handle button, .toolbar button { font: inherit; font-size: 12px; cursor: pointer; color: #fff; background: #2a2418; border: 1px solid #ffb04d; border-radius: 6px; }
 .handle .grip { cursor: move; touch-action: none; }
-.edge input, .edge textarea { display: block; box-sizing: border-box; width: 100%; font: inherit; color: inherit; text-align: inherit; background: rgba(0, 0, 0, 0.45); border: 1px dashed #ffb04d; border-radius: 6px; padding: 6px; }
-.edge-top input { width: min(520px, 60vw); margin: 0 auto 4px; pointer-events: auto; }
-.edge-top input.title { font-size: 32px; font-weight: 800; }
-.edge-top .handle button { pointer-events: auto; }
+.toolbar { position: fixed; transform: translateX(-50%); z-index: 30; display: flex; gap: 4px; padding: 5px; background: #12100c; border-radius: 8px; white-space: nowrap; }
+
+/* Editable and formatted text */
+.rich { outline: none; white-space: pre-wrap; min-height: 1.4em; }
+.editable .rich { pointer-events: auto; cursor: text; border: 1px dashed transparent; border-radius: 6px; }
+.editable .rich:hover, .editable .rich:focus { border-color: #ffb04d; }
+.rich a { color: #8fd0ff; text-decoration: underline; }
+.paragraphs { line-height: 1.8; }
 
 /* --- Phones --- */
 @media (max-width: 700px) {
@@ -83,12 +87,11 @@ html, body, #root { margin: 0; height: 100%; background: #02030a; color: #e8e8f0
   transition: transform 0.55s cubic-bezier(0.22, 0.8, 0.3, 1), opacity 0.55s, visibility 0.55s, left 0.4s;
 }
 .edge-top, .edge-bottom { text-align: center; pointer-events: none; }
-.edge-top h2 { margin: 0; font-size: clamp(32px, 5vw, 58px); font-weight: 800; letter-spacing: -0.02em; }
-.edge-top p { margin: 0; color: #ffc978; font-size: 18px; font-weight: 700; }
+.edge-top .title { width: fit-content; margin: 0 auto; font-size: clamp(32px, 5vw, 58px); font-weight: 800; letter-spacing: -0.02em; }
+.edge-top .subtitle { width: fit-content; margin: 0 auto; color: #ffc978; font-size: 18px; font-weight: 700; }
 .edge-left, .edge-right { overflow-y: auto; scrollbar-width: thin; overflow-wrap: anywhere; font-size: 16px; font-weight: 600; }
 .edge-left { text-align: right; }
 .edge-right { text-align: left; }
-.edge-right p { margin: 0 0 14px; }
 .edge-bottom div { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; }
 .edge-bottom button { pointer-events: auto; }
 .edge-bottom small { display: block; margin-top: 8px; opacity: 0.7; }
@@ -108,3 +111,8 @@ html, body, #root { margin: 0; height: 100%; background: #02030a; color: #e8e8f0
 .menu-expand:not(.open) { transform: rotate(-90deg); }
 
 .menu-hint { margin: 16px 12px 0; font-size: 12px; line-height: 1.5; opacity: 0.55; }
+
+/* Body text stays below 600 so the Bold button has something to toggle. */
+.edge-left, .edge-right, .edge-extra { font-weight: 500; }
+.rich b, .rich strong { font-weight: 800; }
+.rich a { pointer-events: auto; }

@@ -1,5 +1,5 @@
 import type { PointerEvent } from 'react';
-import type { Place } from '../editor';
+import type { Place } from '../data/bodies';
 
 interface Props {
   place?: Place;

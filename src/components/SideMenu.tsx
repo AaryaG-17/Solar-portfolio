@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useEditor } from '../editor';
+import { plain } from '../richText';
 import { bodies } from '../data/bodies';
 import { useStore } from '../store';
 
@@ -9,7 +10,7 @@ export default function SideMenu() {
   const focusedId = useStore((s) => s.focusedId);
   const focus = useStore((s) => s.focus);
 
-  const layout = useEditor((s) => s.layout);
+  const docs = useEditor((s) => s.docs);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
 
   const item = (id: string, depth: number) => {
@@ -20,8 +21,8 @@ export default function SideMenu() {
         style={{ paddingLeft: 12 + depth * 20 }}
         onClick={() => focus(id)}
       >
-        <span className="menu-name">{layout[id]?.name ?? b.name}</span>
-        <span className="menu-section">{layout[id]?.section ?? b.section}</span>
+        <span className="menu-name">{plain(docs[id].name)}</span>
+        <span className="menu-section">{plain(docs[id].section)}</span>
       </button>
     );
   };
@@ -39,7 +40,7 @@ export default function SideMenu() {
               <button
                 className={`menu-expand${open ? ' open' : ''}`}
                 aria-expanded={open}
-                aria-label={`${open ? 'Hide' : 'Show'} moons of ${planet.name}`}
+                aria-label={`${open ? 'Hide' : 'Show'} moons of ${plain(docs[planet.id].name)}`}
                 onClick={() => setExpanded((e) => ({ ...e, [planet.id]: !open }))}
               >
                 ▾

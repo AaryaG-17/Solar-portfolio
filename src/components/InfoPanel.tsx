@@ -1,7 +1,10 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import EditHandle from './EditHandle';
-import { useEditor, type Block } from '../editor';
-import { bodyById } from '../data/bodies';
+import Rich from './Rich';
+import TextToolbar from './TextToolbar';
+import { toHtml } from '../richText';
+import { useEditor, type Doc } from '../editor';
+import { bodyById, type Block, type Extra, type Place } from '../data/bodies';
 import { tour, tourIndex, useStore } from '../store';
 
 const EXIT_MS = 550;
@@ -16,7 +19,7 @@ export default function InfoPanel() {
   const step = useStore((s) => s.step);
   const startJourney = useStore((s) => s.startJourney);
 
-  const { layout, editing, status, toggle, update, move, reset, save } = useEditor();
+  const { docs, status, update, save, editing, toggle } = useEditor();
 
   const target = settled ? focusedId : null;
   const [shown, setShown] = useState<string | null>(null);
@@ -34,10 +37,19 @@ export default function InfoPanel() {
   }, [shown, target]);
 
   useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    const onSave = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); save(); }
+    };
+    window.addEventListener('keydown', onSave);
+    return () => window.removeEventListener('keydown', onSave);
+  }, [save]);
+
+  useEffect(() => {
     if (!journey) return;
     const onKey = (e: KeyboardEvent) => {
       // Arrow keys move the text cursor while typing.
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.target instanceof HTMLElement && e.target.isContentEditable) return;
       if (e.key === 'Escape') { focus(null); return; }
       if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
       e.preventDefault();
@@ -48,22 +60,26 @@ export default function InfoPanel() {
   }, [journey, step, focus]);
 
   const body = shown ? bodyById(shown) : undefined;
-  const own = shown ? layout[shown] : undefined;
-  const name = own?.name ?? body?.name ?? '';
-  const section = own?.section ?? body?.section ?? '';
-  const summary = own?.summary ?? body?.content.summary ?? '';
-  const items = own?.items ?? body?.content.items ?? [];
-  const shownItems = items.filter((item) => item.trim());
-  const removed = own?.removed ?? [];
-  const extras = own?.extras ?? [];
-  const setExtras = (next: typeof extras) => shown && update(shown, { extras: next });
-  const patchExtra = (id: string, patch: object) =>
-    setExtras(extras.map((x) => (x.id === id ? { ...x, ...patch } : x)));
-  const remove = (block: 'left' | 'right') => shown && update(shown, { removed: [...removed, block] });
-  const style = (p?: { x?: number; y?: number; w?: number }) => {
-    return { '--x': `${p?.x ?? 0}vw`, '--y': `${p?.y ?? 0}vh`, ...(p?.w && { '--w': `${p.w}vw` }) } as CSSProperties;
-  };
-  const at = (block: Block) => style(own?.place?.[block]);
+  const doc = shown ? docs[shown] : undefined;
+  const dev = import.meta.env.DEV;
+  const edit = dev && editing;
+
+  const style = (p?: Place) =>
+    ({ '--x': `${p?.x ?? 0}vw`, '--y': `${p?.y ?? 0}vh`, ...(p?.w && { '--w': `${p.w}vw` }) }) as CSSProperties;
+
+  const change = (patch: Partial<Doc>) => shown && update(shown, patch);
+  const extras = doc?.extras ?? [];
+  const patchExtra = (id: string, patch: Partial<Extra>) =>
+    change({ extras: extras.map((x) => (x.id === id ? { ...x, ...patch } : x)) });
+  const handle = (block: Block, onDelete?: () => void) =>
+    edit && (
+      <EditHandle
+        place={doc?.place?.[block]}
+        resizable={block !== 'top'}
+        onDelete={onDelete}
+        onChange={(p) => change({ place: { ...doc?.place, [block]: { ...doc?.place?.[block], ...p } } })}
+      />
+    );
 
   return (
     <>
@@ -72,93 +88,58 @@ export default function InfoPanel() {
           Start the journey
         </button>
       )}
-      {/* The editor exists only while running npm run dev. */}
-      {import.meta.env.DEV && focusedId && (
+      {/* Editing tools exist only while running npm run dev. */}
+      {dev && (focusedId || status) && (
         <div className="editbar">
-          <button className="pill" onClick={toggle}>{editing ? 'Done' : 'Edit text'}</button>
-          {editing && (
+          {body && doc && (
+            <button className="pill" onClick={toggle}>{editing ? 'Done' : 'Edit'}</button>
+          )}
+          {edit && body && doc && (
             <>
-              <button
-                className="pill"
-                onClick={() => {
-                  const now = useEditor.getState().layout[focusedId]?.extras ?? [];
-                  update(focusedId, { extras: [...now, { id: String(Date.now()), text: '' }] });
-                }}
-              >
+              <button className="pill" onClick={() => change({ extras: [...extras, { id: String(Date.now()), text: '' }] })}>
                 Add section
               </button>
-              {(layout[focusedId]?.removed ?? []).map((block) => (
-                <button
-                  key={block}
-                  className="pill"
-                  onClick={() => update(focusedId, { removed: layout[focusedId]?.removed?.filter((b) => b !== block) })}
-                >
-                  Restore {block} text
-                </button>
-              ))}
-              <button className="pill" onClick={save}>Save</button>
-              <button className="pill" onClick={() => reset(focusedId)}>Reset this one</button>
+              {!doc.summary && <button className="pill" onClick={() => change({ summary: 'New text' })}>Add left text</button>}
+              {!doc.items.length && <button className="pill" onClick={() => change({ items: ['New text'] })}>Add right text</button>}
             </>
           )}
+          {(edit || status === 'Unsaved changes') && <button className="pill" onClick={save}>Save</button>}
           <span>{status}</span>
         </div>
       )}
-      {body && (
-        <div data-body={body.id} className={`surround${visible ? ' visible' : ''}${menuOpen ? ' with-menu' : ''}`} aria-live="polite">
-          <header className="edge edge-top" style={at('top')}>
-            {editing ? (
-              <>
-                <EditHandle place={own?.place?.top} onChange={(p) => move(body.id, 'top', p)} />
-                <input className="title" aria-label="Name" value={name} onChange={(e) => update(body.id, { name: e.target.value })} />
-                <input aria-label="Section" value={section} onChange={(e) => update(body.id, { section: e.target.value })} />
-              </>
-            ) : (
-              <>
-                <h2>{name}</h2>
-                <p>{section}</p>
-              </>
-            )}
+      {edit && <TextToolbar />}
+      {body && doc && (
+        <div key={body.id} data-body={body.id} className={`surround${visible ? ' visible' : ''}${menuOpen ? ' with-menu' : ''}${edit ? ' editable' : ''}`}>
+          <header className="edge edge-top" style={style(doc.place?.top)}>
+            {handle('top')}
+            <Rich className="title" label="Name" singleLine value={doc.name} onChange={(name) => change({ name })} />
+            <Rich className="subtitle" label="Section" singleLine value={doc.section} onChange={(section) => change({ section })} />
           </header>
-          {!removed.includes('left') && (
-          <div className="edge edge-left" style={at('left')}>
-            {editing ? (
-              <>
-                <EditHandle place={own?.place?.left} onChange={(p) => move(body.id, 'left', p)} resizable onDelete={() => remove('left')} />
-                <textarea aria-label="Summary" rows={8} value={summary} onChange={(e) => update(body.id, { summary: e.target.value })} />
-              </>
-            ) : (
-              <p>{summary}</p>
-            )}
-          </div>
+          {doc.summary && (
+            <div className="edge edge-left" style={style(doc.place?.left)}>
+              {handle('left', () => change({ summary: '' }))}
+              <Rich label="Left text" value={doc.summary} onChange={(summary) => change({ summary })} />
+            </div>
           )}
-          <div className={`edge edge-right${removed.includes('right') ? ' gone' : ''}`} style={at('right')}>
-            {editing ? (
+          <div className={`edge edge-right${doc.items.length ? '' : ' phone'}`} style={style(doc.place?.right)}>
+            {doc.items.length > 0 && (
               <>
-                <EditHandle place={own?.place?.right} onChange={(p) => move(body.id, 'right', p)} resizable onDelete={() => remove('right')} />
-                <textarea aria-label="Details, one paragraph per line" rows={12} value={items.join('\n')} onChange={(e) => update(body.id, { items: e.target.value.split('\n') })} />
+                {handle('right', () => change({ items: [] }))}
+                {/* One line in the editor is one paragraph. */}
+                <Rich className="paragraphs" label="Right text" value={doc.items.join('\n')} onChange={(v) => change({ items: v.trim() ? v.split('\n') : [] })} />
               </>
-            ) : shownItems.every((item) => item.length < 40) ? (
-              <p>{shownItems.join(', ')}</p>
-            ) : (
-              shownItems.map((item, i) => <p key={i}>{item}</p>)
             )}
             {/* Phones have no room to position extra boxes, so they are listed here. */}
-            {extras.map((x) => <p key={x.id} className="phone-only">{x.text}</p>)}
+            {extras.map((x) => <div key={x.id} className="phone-only" dangerouslySetInnerHTML={{ __html: toHtml(x.text) }} />)}
           </div>
-          {extras
-            .filter((x) => editing || x.text.trim())
-            .map((x) => (
-              <div key={x.id} className="edge edge-extra" style={style(x)}>
-                {editing ? (
-                  <>
-                    <EditHandle place={x} resizable onChange={(p) => patchExtra(x.id, p)} onDelete={() => setExtras(extras.filter((o) => o.id !== x.id))} />
-                    <textarea aria-label="Extra section" rows={4} placeholder="Type here" value={x.text} onChange={(e) => patchExtra(x.id, { text: e.target.value })} />
-                  </>
-                ) : (
-                  <p>{x.text}</p>
-                )}
-              </div>
-            ))}
+          {extras.filter((x) => edit || x.text.trim()).map((x) => (
+            <div key={x.id} className="edge edge-extra" style={style(x)}>
+              {edit && (
+                <EditHandle place={x} resizable onChange={(p) => patchExtra(x.id, p)} onDelete={() => change({ extras: extras.filter((o) => o.id !== x.id) })} />
+              )}
+              <Rich label="Extra section" value={x.text} onChange={(text) => patchExtra(x.id, { text })} />
+            </div>
+          ))}
           <footer className="edge edge-bottom">
             <div>
               {journey && tourIndex(body.id) > 0 && body.id !== 'mercury' && (
