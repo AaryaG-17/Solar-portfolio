@@ -38,42 +38,69 @@ html, body, #root { margin: 0; height: 100%; background: #02030a; color: #e8e8f0
 .pill:hover, .pill:focus-visible { background: rgba(255, 170, 60, 0.2); }
 .journey-start { position: absolute; bottom: 36px; left: 50%; transform: translateX(-50%); z-index: 9; }
 
-/* Information surrounding the focused body */
-.surround { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 9; }
-.edge {
-  position: absolute; margin: 0; pointer-events: auto; line-height: 1.6;
-  text-shadow: 0 1px 3px #000, 0 0 18px #000;
-  opacity: 0; visibility: hidden;
-  transition: transform 0.55s cubic-bezier(0.22, 0.8, 0.3, 1), opacity 0.55s, visibility 0.55s, left 0.4s;
+/* ===== Information surrounding the focused body ===== */
+
+/* --- PLACEMENT: edit these to move the text (desktop) --- */
+.edge-top    { top: 28px; left: 0; right: 0; }                 /* name and section */
+.edge-left   { top: 24%; left: 5vw;  width: min(360px, 29vw); max-height: 58%; }  /* summary */
+.edge-right  { top: 24%; right: 5vw; width: min(360px, 29vw); max-height: 58%; }  /* details */
+.edge-bottom { bottom: 24px; left: 0; right: 0; }              /* buttons */
+@media (min-width: 701px) { .surround.with-menu .edge-left { left: 300px; } }     /* menu open */
+
+/* --- Positions saved by the on-site editor (desktop only) --- */
+@media (min-width: 701px) {
+  .surround .edge-top, .surround .edge-left, .surround .edge-right { translate: var(--x, 0) var(--y, 0); }
+  .surround .edge-left, .surround .edge-right { width: var(--w, min(360px, 29vw)); }
 }
-.surround.visible .edge { opacity: 1; visibility: visible; transform: none; }
-.edge-top { top: 28px; left: 0; right: 0; text-align: center; transform: translateY(-160%); pointer-events: none; }
-.edge-top h2 { margin: 0; font-size: clamp(32px, 5vw, 58px); font-weight: 300; }
-.edge-top p { margin: 0; color: #ffc978; }
-.edge-left, .edge-right { top: 28%; width: min(300px, 27vw); max-height: 48%; overflow-y: auto; }
-.edge-left { left: 5vw; text-align: right; font-size: 18px; transform: translateX(-130%); }
-.edge-right { right: 5vw; padding-left: 18px; transform: translateX(130%); }
-.edge-bottom { bottom: 24px; left: 0; right: 0; text-align: center; transform: translateY(160%); pointer-events: none; }
-.edge-bottom div { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; }
-.edge-bottom button { pointer-events: auto; }
-.edge-bottom small { display: block; margin-top: 8px; opacity: 0.7; }
-/* Cleaner, heavier information text */
-.surround { -webkit-font-smoothing: antialiased; }
-.edge { color: #fff; text-shadow: 0 1px 2px #000, 0 0 6px #000, 0 0 20px #000; }
-.edge-top h2 { font-weight: 800; letter-spacing: -0.02em; }
-.edge-top p { font-weight: 700; font-size: 18px; }
-.edge-left, .edge-right { top: 24%; width: min(360px, 29vw); max-height: 58%; scrollbar-width: thin; }
-.edge-left { font-size: 17px; font-weight: 600; }
-.edge-right { font-size: 15px; font-weight: 600; list-style: none; padding-left: 0; overflow-wrap: anywhere; }
-.edge-right li { margin-bottom: 10px; padding-left: 12px; border-left: 3px solid #ffb04d; }
-.pill { font-weight: 700; }
-@media (min-width: 701px) { .surround.with-menu .edge-left { left: 300px; } }
+.edge-extra { left: 35vw; top: 64vh; width: var(--w, 26vw); translate: var(--x, 0) var(--y, 0); transform: translateY(160%); overflow-wrap: anywhere; font-size: 16px; font-weight: 600; text-align: center; }
+.edge-extra p, .phone-only { white-space: pre-line; }
+@media (min-width: 701px) { .phone-only, .edge-right.gone > :not(.phone-only) { display: none; } }
+@media (max-width: 700px) { .edge-extra { display: none; } .edge-right.gone > :not(.phone-only) { display: none; } }
+.editbar { flex-wrap: wrap; justify-content: flex-end; max-width: 70vw; }
+.editbar { position: absolute; top: 14px; right: 14px; z-index: 20; display: flex; align-items: center; gap: 8px; }
+.handle { display: flex; justify-content: center; gap: 6px; margin-bottom: 6px; }
+.handle button { font: inherit; font-size: 12px; cursor: pointer; color: #fff; background: #2a2418; border: 1px solid #ffb04d; border-radius: 6px; }
+.handle .grip { cursor: move; touch-action: none; }
+.edge input, .edge textarea { display: block; box-sizing: border-box; width: 100%; font: inherit; color: inherit; text-align: inherit; background: rgba(0, 0, 0, 0.45); border: 1px dashed #ffb04d; border-radius: 6px; padding: 6px; }
+.edge-top input { width: min(520px, 60vw); margin: 0 auto 4px; pointer-events: auto; }
+.edge-top input.title { font-size: 32px; font-weight: 800; }
+.edge-top .handle button { pointer-events: auto; }
+
+/* --- Phones --- */
 @media (max-width: 700px) {
   .edge-top { top: 68px; }
   .edge-left, .edge-right { left: 20px; right: 20px; width: auto; max-height: 22%; }
-  .edge-left { top: 180px; text-align: center; font-size: 15px; }
-  .edge-right { top: auto; bottom: 140px; font-size: 14px; }
+  .edge-left { top: 180px; }
+  .edge-right { top: auto; bottom: 140px; }
 }
+
+/* --- Text style --- */
+.surround { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 9; -webkit-font-smoothing: antialiased; }
+.edge {
+  position: absolute; margin: 0; pointer-events: auto; line-height: 1.6; color: #fff;
+  text-shadow: 0 1px 2px #000, 0 0 6px #000, 0 0 20px #000;
+  opacity: 0; visibility: hidden;
+  transition: transform 0.55s cubic-bezier(0.22, 0.8, 0.3, 1), opacity 0.55s, visibility 0.55s, left 0.4s;
+}
+.edge-top, .edge-bottom { text-align: center; pointer-events: none; }
+.edge-top h2 { margin: 0; font-size: clamp(32px, 5vw, 58px); font-weight: 800; letter-spacing: -0.02em; }
+.edge-top p { margin: 0; color: #ffc978; font-size: 18px; font-weight: 700; }
+.edge-left, .edge-right { overflow-y: auto; scrollbar-width: thin; overflow-wrap: anywhere; font-size: 16px; font-weight: 600; }
+.edge-left { text-align: right; }
+.edge-right { text-align: left; }
+.edge-right p { margin: 0 0 14px; }
+.edge-bottom div { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; }
+.edge-bottom button { pointer-events: auto; }
+.edge-bottom small { display: block; margin-top: 8px; opacity: 0.7; }
+.pill { font-weight: 700; }
+@media (max-width: 700px) { .edge-left, .edge-right { text-align: center; font-size: 14px; } }
+
+/* --- Slide in/out animation --- */
+.edge-top    { transform: translateY(-160%); }
+.edge-left   { transform: translateX(-130%); }
+.edge-right  { transform: translateX(130%); }
+.edge-bottom { transform: translateY(160%); }
+.surround.visible .edge { opacity: 1; visibility: visible; transform: none; }
 @media (prefers-reduced-motion: reduce) { .edge { transition: none; } }
 
 .menu-row { display: flex; }

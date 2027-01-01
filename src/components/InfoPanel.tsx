@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
+import EditHandle from './EditHandle';
+import { useEditor, type Block } from '../editor';
 import { bodyById } from '../data/bodies';
 import { tour, tourIndex, useStore } from '../store';
 
@@ -13,6 +15,8 @@ export default function InfoPanel() {
   const focus = useStore((s) => s.focus);
   const step = useStore((s) => s.step);
   const startJourney = useStore((s) => s.startJourney);
+
+  const { layout, editing, status, toggle, update, move, reset, save } = useEditor();
 
   const target = settled ? focusedId : null;
   const [shown, setShown] = useState<string | null>(null);
@@ -32,6 +36,8 @@ export default function InfoPanel() {
   useEffect(() => {
     if (!journey) return;
     const onKey = (e: KeyboardEvent) => {
+      // Arrow keys move the text cursor while typing.
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if (e.key === 'Escape') { focus(null); return; }
       if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
       e.preventDefault();
@@ -42,6 +48,22 @@ export default function InfoPanel() {
   }, [journey, step, focus]);
 
   const body = shown ? bodyById(shown) : undefined;
+  const own = shown ? layout[shown] : undefined;
+  const name = own?.name ?? body?.name ?? '';
+  const section = own?.section ?? body?.section ?? '';
+  const summary = own?.summary ?? body?.content.summary ?? '';
+  const items = own?.items ?? body?.content.items ?? [];
+  const shownItems = items.filter((item) => item.trim());
+  const removed = own?.removed ?? [];
+  const extras = own?.extras ?? [];
+  const setExtras = (next: typeof extras) => shown && update(shown, { extras: next });
+  const patchExtra = (id: string, patch: object) =>
+    setExtras(extras.map((x) => (x.id === id ? { ...x, ...patch } : x)));
+  const remove = (block: 'left' | 'right') => shown && update(shown, { removed: [...removed, block] });
+  const style = (p?: { x?: number; y?: number; w?: number }) => {
+    return { '--x': `${p?.x ?? 0}vw`, '--y': `${p?.y ?? 0}vh`, ...(p?.w && { '--w': `${p.w}vw` }) } as CSSProperties;
+  };
+  const at = (block: Block) => style(own?.place?.[block]);
 
   return (
     <>
@@ -50,18 +72,93 @@ export default function InfoPanel() {
           Start the journey
         </button>
       )}
+      {/* The editor exists only while running npm run dev. */}
+      {import.meta.env.DEV && focusedId && (
+        <div className="editbar">
+          <button className="pill" onClick={toggle}>{editing ? 'Done' : 'Edit text'}</button>
+          {editing && (
+            <>
+              <button
+                className="pill"
+                onClick={() => {
+                  const now = useEditor.getState().layout[focusedId]?.extras ?? [];
+                  update(focusedId, { extras: [...now, { id: String(Date.now()), text: '' }] });
+                }}
+              >
+                Add section
+              </button>
+              {(layout[focusedId]?.removed ?? []).map((block) => (
+                <button
+                  key={block}
+                  className="pill"
+                  onClick={() => update(focusedId, { removed: layout[focusedId]?.removed?.filter((b) => b !== block) })}
+                >
+                  Restore {block} text
+                </button>
+              ))}
+              <button className="pill" onClick={save}>Save</button>
+              <button className="pill" onClick={() => reset(focusedId)}>Reset this one</button>
+            </>
+          )}
+          <span>{status}</span>
+        </div>
+      )}
       {body && (
-        <div className={`surround${visible ? ' visible' : ''}${menuOpen ? ' with-menu' : ''}`} aria-live="polite">
-          <header className="edge edge-top">
-            <h2>{body.name}</h2>
-            <p>{body.section}</p>
+        <div data-body={body.id} className={`surround${visible ? ' visible' : ''}${menuOpen ? ' with-menu' : ''}`} aria-live="polite">
+          <header className="edge edge-top" style={at('top')}>
+            {editing ? (
+              <>
+                <EditHandle place={own?.place?.top} onChange={(p) => move(body.id, 'top', p)} />
+                <input className="title" aria-label="Name" value={name} onChange={(e) => update(body.id, { name: e.target.value })} />
+                <input aria-label="Section" value={section} onChange={(e) => update(body.id, { section: e.target.value })} />
+              </>
+            ) : (
+              <>
+                <h2>{name}</h2>
+                <p>{section}</p>
+              </>
+            )}
           </header>
-          <p className="edge edge-left">{body.content.summary}</p>
-          <ul className="edge edge-right">
-            {body.content.items.map((item) => (
-              <li key={item}>{item}</li>
+          {!removed.includes('left') && (
+          <div className="edge edge-left" style={at('left')}>
+            {editing ? (
+              <>
+                <EditHandle place={own?.place?.left} onChange={(p) => move(body.id, 'left', p)} resizable onDelete={() => remove('left')} />
+                <textarea aria-label="Summary" rows={8} value={summary} onChange={(e) => update(body.id, { summary: e.target.value })} />
+              </>
+            ) : (
+              <p>{summary}</p>
+            )}
+          </div>
+          )}
+          <div className={`edge edge-right${removed.includes('right') ? ' gone' : ''}`} style={at('right')}>
+            {editing ? (
+              <>
+                <EditHandle place={own?.place?.right} onChange={(p) => move(body.id, 'right', p)} resizable onDelete={() => remove('right')} />
+                <textarea aria-label="Details, one paragraph per line" rows={12} value={items.join('\n')} onChange={(e) => update(body.id, { items: e.target.value.split('\n') })} />
+              </>
+            ) : shownItems.every((item) => item.length < 40) ? (
+              <p>{shownItems.join(', ')}</p>
+            ) : (
+              shownItems.map((item, i) => <p key={i}>{item}</p>)
+            )}
+            {/* Phones have no room to position extra boxes, so they are listed here. */}
+            {extras.map((x) => <p key={x.id} className="phone-only">{x.text}</p>)}
+          </div>
+          {extras
+            .filter((x) => editing || x.text.trim())
+            .map((x) => (
+              <div key={x.id} className="edge edge-extra" style={style(x)}>
+                {editing ? (
+                  <>
+                    <EditHandle place={x} resizable onChange={(p) => patchExtra(x.id, p)} onDelete={() => setExtras(extras.filter((o) => o.id !== x.id))} />
+                    <textarea aria-label="Extra section" rows={4} placeholder="Type here" value={x.text} onChange={(e) => patchExtra(x.id, { text: e.target.value })} />
+                  </>
+                ) : (
+                  <p>{x.text}</p>
+                )}
+              </div>
             ))}
-          </ul>
           <footer className="edge edge-bottom">
             <div>
               {journey && tourIndex(body.id) > 0 && body.id !== 'mercury' && (
